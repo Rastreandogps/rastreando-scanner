@@ -47,7 +47,7 @@
 <div class="wrap">
 <h1>🛒 Compras</h1>
 <button class="btAdd" id="btAdd" type="button">Adicionar item</button>
-<form class="add" id="fAdd"><input id="novo" placeholder="Escreva o item…" autocomplete="off" enterkeyhint="done"><button>OK</button></form>
+<form class="add" id="fAdd"><input id="novo" placeholder="Itens separados por vírgula…" autocomplete="off" enterkeyhint="done"><button>OK</button></form>
 <div class="quem">
   <button id="bEu" class="eu" type="button">🙋‍♂️ Mateus</button>
   <button id="bEla" class="ela" type="button">😍 Daniele gostosa</button>
@@ -124,7 +124,12 @@ $('bEla').onclick = () => escolher('ela');
 $('btAdd').onclick = () => { $('btAdd').style.display = 'none'; $('fAdd').classList.add('on'); $('novo').focus(); };
 $('novo').onblur = () => setTimeout(() => { if (!$('novo').value.trim() && document.activeElement !== $('novo')) { $('fAdd').classList.remove('on'); $('btAdd').style.display = ''; } }, 200);
 $('fAdd').onsubmit = (e) => { e.preventDefault(); const v = $('novo').value.trim(); if (!v) return; setTimeout(() => $('novo').focus(), 0);
-  $('novo').value = ''; if (!ESTADO.itens.some(i => i.n.toLowerCase() === v.toLowerCase())) ESTADO.itens.unshift({ n: v, q: '' }); render(); mandar({ op: 'add', nome: v }); };
+  $('novo').value = '';
+  /* 29/11/2026 (dono): vários itens de uma vez, separados por vírgula */
+  const nomes = v.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).filter((x, i, a) => a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
+  const novos = nomes.filter(n => !ESTADO.itens.some(i => i.n.toLowerCase() === n.toLowerCase()));
+  novos.slice().reverse().forEach(n => ESTADO.itens.unshift({ n, q: '' })); render();
+  (async () => { for (const n of novos.slice().reverse()) await mandar({ op: 'add', nome: n }); if (novos.length > 1) aviso('✓ ' + novos.length + ' itens adicionados'); else if (!novos.length) aviso('Já está na lista.'); })(); };
 $('bLimpar').onclick = () => { $('okLimpar').classList.add('on'); $('bLimpar').style.display = 'none'; };
 $('nao').onclick = () => { $('okLimpar').classList.remove('on'); render(); };
 $('sim').onclick = () => { ESTADO.itens.forEach(i => i.q = ''); $('nao').onclick(); render(); mandar({ op: 'limpar' }); };
