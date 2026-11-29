@@ -3,52 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Compras do mercado</title>
+<title>Compras</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛒</text></svg>">
 <meta name="theme-color" content="#0b1016">
 <style>
-  :root{--bg:#0b1016;--card:#151c25;--linha:#222c38;--txt:#eef2f6;--sub:#8a97a6;--eu:#3b82f6;--ela:#ec4899}
+  :root{--bg:#050b12;--card:#0f1620;--linha:#1f2a36;--txt:#f1f5f9;--sub:#8b98a8;--azul:#3b6ef5;--eu:#3b82f6;--ela:#ec4899}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-       padding:calc(14px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom))}
-  h1{font-size:22px;margin:4px 0 12px}
-  .quem{display:flex;gap:8px;margin-bottom:10px}
-  .quem button{flex:1;padding:12px;border-radius:12px;border:2px solid var(--linha);background:var(--card);color:var(--txt);font-size:16px;font-weight:600}
-  .quem button.on.eu{border-color:var(--eu);background:#1e3a66}
-  .quem button.on.ela{border-color:var(--ela);background:#5a1e3f}
-  .resumo{color:var(--sub);font-size:14px;margin:4px 2px 12px}
-  .resumo b.eu{color:var(--eu)} .resumo b.ela{color:var(--ela)}
+  body{margin:0;background:var(--bg);color:var(--txt);font:18px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+       padding:calc(10px + env(safe-area-inset-top)) 0 calc(40px + env(safe-area-inset-bottom))}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:22px;font-weight:700;text-align:center;margin:6px 0 14px}
+  .btAdd{display:block;width:calc(100% - 28px);margin:0 14px;padding:15px;border:0;border-radius:40px;background:var(--azul);color:#fff;font-size:19px;font-weight:700}
+  .add{display:none;gap:8px;margin:0 14px} .add.on{display:flex}
+  .add input{flex:1;min-width:0;padding:14px 18px;border-radius:40px;border:2px solid var(--azul);background:var(--card);color:var(--txt);font-size:17px;outline:0}
+  .add button{padding:0 20px;border-radius:40px;border:0;background:var(--azul);color:#fff;font-size:16px;font-weight:700}
+  .quem{display:flex;gap:8px;margin:14px 14px 4px}
+  .quem button{flex:1;padding:9px 6px;border-radius:30px;border:1.5px solid var(--linha);background:transparent;color:var(--sub);font-size:14px;font-weight:600}
+  .quem button.on.eu{border-color:var(--eu);color:#cfe0ff;background:#13274a}
+  .quem button.on.ela{border-color:var(--ela);color:#ffd2ea;background:#45162f}
+  .resumo{color:var(--sub);font-size:13px;margin:6px 16px 4px}
+  .aviso{font-size:13px;color:#f5c26b;text-align:center;margin:4px 14px;min-height:1em}
+  hr{border:0;border-top:1px solid var(--linha);margin:8px 0 0}
   ul{list-style:none;margin:0;padding:0}
-  li{display:flex;align-items:center;gap:12px;padding:13px 12px;margin-bottom:6px;background:var(--card);border-radius:12px;border-left:5px solid transparent;user-select:none;cursor:pointer}
-  li .bx{width:26px;height:26px;border-radius:7px;border:2px solid #5b6776;flex:none;display:grid;place-items:center;font-size:16px;font-weight:700}
-  li .nm{flex:1}
-  li .tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:20px}
-  li.eu{border-left-color:var(--eu)} li.eu .bx{background:var(--eu);border-color:var(--eu)} li.eu .tag{background:#1e3a66;color:#bcd4ff}
-  li.ela{border-left-color:var(--ela)} li.ela .bx{background:var(--ela);border-color:var(--ela)} li.ela .tag{background:#5a1e3f;color:#ffc4e2}
+  li{position:relative;display:flex;align-items:center;gap:20px;padding:0 14px 0 22px;min-height:76px;user-select:none;cursor:pointer}
+  li::after{content:'';position:absolute;left:76px;right:14px;bottom:0;border-bottom:1px solid var(--linha)}
+  li:last-child::after{display:none}
+  li .nm{flex:1;padding:22px 0;font-size:20px}
+  li .bx{width:34px;height:34px;border-radius:9px;border:2.5px solid #6b7684;flex:none;display:grid;place-items:center;font-size:20px;font-weight:800;color:#fff}
+  li .tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;flex:none}
+  li.eu .bx{background:var(--eu);border-color:var(--eu)} li.eu .tag{background:#13274a;color:#bcd4ff}
+  li.ela .bx{background:var(--ela);border-color:var(--ela)} li.ela .tag{background:#45162f;color:#ffc4e2}
   li.eu .nm,li.ela .nm{color:var(--sub);text-decoration:line-through}
-  .add{display:flex;gap:8px;margin:14px 0}
-  .add input{flex:1;padding:12px;border-radius:12px;border:2px solid var(--linha);background:var(--card);color:var(--txt);font-size:16px}
-  .add button,.limpar{padding:12px 16px;border-radius:12px;border:0;background:#2b3644;color:var(--txt);font-size:16px;font-weight:600}
-  .lix{flex:none;border:0;background:transparent;color:#6b7785;font-size:18px;padding:4px 6px;border-radius:8px}
-  .lix.conf{background:#7f1d1d;color:#fff;font-size:13px;font-weight:700;padding:6px 10px}
-  .limpar{width:100%;background:transparent;border:1px solid var(--linha);color:var(--sub);font-size:14px;margin-top:6px}
-  .aviso{font-size:13px;color:#f5c26b;text-align:center;margin:8px 0;min-height:1em}
-  .ok{display:none;gap:8px;margin-top:6px} .ok.on{display:flex} .ok button{flex:1}
+  .lix{flex:none;border:0;background:transparent;color:#5d6876;font-size:17px;padding:6px;border-radius:8px}
+  .lix.conf{background:#7f1d1d;color:#fff;font-size:13px;font-weight:700;padding:7px 10px}
+  .sec{background:#111a24;color:var(--txt);font-size:16px;font-weight:700;padding:12px 22px;margin-top:4px}
+  .vazio{color:var(--sub);text-align:center;padding:26px 14px;font-size:15px}
+  .limpar{display:block;width:calc(100% - 28px);margin:18px 14px 0;padding:13px;border-radius:40px;background:transparent;border:1px solid var(--linha);color:var(--sub);font-size:15px;font-weight:600}
+  .ok{display:none;gap:8px;margin:0 14px} .ok.on{display:flex} .ok .limpar{margin:18px 0 0}
 </style>
 </head>
 <body>
-<h1>🛒 Compras do mercado</h1>
+<div class="wrap">
+<h1>🛒 Compras</h1>
+<button class="btAdd" id="btAdd" type="button">Adicionar item</button>
+<form class="add" id="fAdd"><input id="novo" placeholder="Escreva o item…" autocomplete="off" enterkeyhint="done"><button>OK</button></form>
 <div class="quem">
-  <button id="bEu" class="eu">🙋‍♂️ Sou o Mateus</button>
-  <button id="bEla" class="ela">😍 Sou a Daniele gostosa</button>
+  <button id="bEu" class="eu" type="button">🙋‍♂️ Mateus</button>
+  <button id="bEla" class="ela" type="button">😍 Daniele gostosa</button>
 </div>
 <div class="resumo" id="resumo"></div>
-<form class="add" id="fAdd"><input id="novo" placeholder="✏️ Escrever um item…" autocomplete="off" enterkeyhint="done"><button>Adicionar</button></form>
 <div class="aviso" id="aviso"></div>
+<hr>
 <ul id="lista"></ul>
+<div class="sec" id="secOk" style="display:none">Concluído</div>
+<ul id="feitos"></ul>
 <button class="limpar" id="bLimpar">Desmarcar tudo (nova compra)</button>
 <div class="ok" id="okLimpar"><button class="limpar" id="sim">Sim, desmarcar</button><button class="limpar" id="nao">Cancelar</button></div>
+</div>
 
 <script>
 const API = 'https://rastreamentoapi-7a524tmnrq-rj.a.run.app';
@@ -66,27 +78,32 @@ async function api(corpo) {
 }
 function aplicar(j) { if (j && Array.isArray(j.itens) && (j.v || 0) >= ESTADO.v) { ESTADO = { itens: j.itens, v: j.v || 0 }; render(); } }
 
+function linha(it) {
+  const li = document.createElement('li'); if (it.q) li.className = it.q;
+  const bx = document.createElement('span'); bx.className = 'bx'; bx.textContent = it.q ? '✓' : '';
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.n;
+  li.append(bx, nm);
+  if (it.q) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = it.q === 'eu' ? 'Mateus' : 'Daniele'; li.append(t); }
+  const lx = document.createElement('button'); lx.className = 'lix'; lx.type = 'button'; lx.textContent = '🗑️';
+  lx.onclick = (ev) => { ev.stopPropagation();
+    if (!lx.classList.contains('conf')) { lx.classList.add('conf'); lx.textContent = 'Excluir?'; setTimeout(() => { lx.classList.remove('conf'); lx.textContent = '🗑️'; }, 3000); return; }
+    ESTADO.itens = ESTADO.itens.filter(i => i.n !== it.n); render(); mandar({ op: 'del', nome: it.n }); };
+  li.append(lx);
+  li.onclick = () => marcar(it);
+  return li;
+}
 function render() {
   $('bEu').classList.toggle('on', quem === 'eu');
   $('bEla').classList.toggle('on', quem === 'ela');
-  const L = $('lista'); L.textContent = '';
   const falta = ESTADO.itens.filter(i => !i.q), feitos = ESTADO.itens.filter(i => i.q);
-  [...falta, ...feitos].forEach((it) => {
-    const li = document.createElement('li'); if (it.q) li.className = it.q;
-    const bx = document.createElement('span'); bx.className = 'bx'; bx.textContent = it.q ? '✓' : '';
-    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.n;
-    li.append(bx, nm);
-    if (it.q) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = it.q === 'eu' ? 'Mateus' : 'Daniele'; li.append(t); }
-    const lx = document.createElement('button'); lx.className = 'lix'; lx.type = 'button'; lx.textContent = '🗑️';
-    lx.onclick = (ev) => { ev.stopPropagation();
-      if (!lx.classList.contains('conf')) { lx.classList.add('conf'); lx.textContent = 'Excluir?'; setTimeout(() => { lx.classList.remove('conf'); lx.textContent = '🗑️'; }, 3000); return; }
-      ESTADO.itens = ESTADO.itens.filter(i => i.n !== it.n); render(); mandar({ op: 'del', nome: it.n }); };
-    li.append(lx);
-    li.onclick = () => marcar(it);
-    L.append(li);
-  });
+  const L = $('lista'); L.textContent = '';
+  falta.forEach(it => L.append(linha(it)));
+  if (!falta.length) { const v = document.createElement('div'); v.className = 'vazio'; v.textContent = ESTADO.itens.length ? 'Tudo pego! 🎉' : 'Lista vazia. Toque em Adicionar item.'; L.append(v); }
+  const F = $('feitos'); F.textContent = ''; feitos.forEach(it => F.append(linha(it)));
+  $('secOk').style.display = feitos.length ? '' : 'none';
+  $('bLimpar').style.display = feitos.length && !$('okLimpar').classList.contains('on') ? '' : 'none';
   const nEu = feitos.filter(i => i.q === 'eu').length, nEla = feitos.filter(i => i.q === 'ela').length;
-  $('resumo').innerHTML = 'Faltam <b>' + falta.length + '</b> · <b class="eu">Mateus ' + nEu + '</b> · <b class="ela">Daniele ' + nEla + '</b>';
+  $('resumo').innerHTML = 'Faltam <b>' + falta.length + '</b> · <b style="color:var(--eu)">Mateus ' + nEu + '</b> · <b style="color:var(--ela)">Daniele ' + nEla + '</b>';
 }
 function aviso(t) { $('aviso').textContent = t || ''; }
 
@@ -104,10 +121,12 @@ function marcar(it) {
 function escolher(q) { quem = q; try { localStorage.setItem('rg_compras_quem', q); } catch (e) {} aviso(''); render(); }
 $('bEu').onclick = () => escolher('eu');
 $('bEla').onclick = () => escolher('ela');
-$('fAdd').onsubmit = (e) => { e.preventDefault(); const v = $('novo').value.trim(); if (!v) return;
+$('btAdd').onclick = () => { $('btAdd').style.display = 'none'; $('fAdd').classList.add('on'); $('novo').focus(); };
+$('novo').onblur = () => setTimeout(() => { if (!$('novo').value.trim() && document.activeElement !== $('novo')) { $('fAdd').classList.remove('on'); $('btAdd').style.display = ''; } }, 200);
+$('fAdd').onsubmit = (e) => { e.preventDefault(); const v = $('novo').value.trim(); if (!v) return; setTimeout(() => $('novo').focus(), 0);
   $('novo').value = ''; if (!ESTADO.itens.some(i => i.n.toLowerCase() === v.toLowerCase())) ESTADO.itens.unshift({ n: v, q: '' }); render(); mandar({ op: 'add', nome: v }); };
 $('bLimpar').onclick = () => { $('okLimpar').classList.add('on'); $('bLimpar').style.display = 'none'; };
-$('nao').onclick = () => { $('okLimpar').classList.remove('on'); $('bLimpar').style.display = ''; };
+$('nao').onclick = () => { $('okLimpar').classList.remove('on'); render(); };
 $('sim').onclick = () => { ESTADO.itens.forEach(i => i.q = ''); $('nao').onclick(); render(); mandar({ op: 'limpar' }); };
 
 async function atualizar() { if (ocupado || document.hidden) return; try { aplicar(await api({})); } catch (e) { /* tenta de novo */ } }
