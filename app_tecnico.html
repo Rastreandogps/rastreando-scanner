@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-11-30-v187-tecnico-relogin-permissao';
+const BUILD_VERSION = '2026-12-01-v188-mapa-google';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11579,6 +11579,20 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     const cacheRes = await gasRequest({ action: 'getCoordenadas', enderecos });
     if (cacheRes.ok) cacheCoord = cacheRes.data || {};
   } catch(_) {}
+  // 01/12/2026 (v188, dono): admin acha os endereços pelo Google (servidor, com cache de 60 dias) e OS com LINK de
+  // localização ao vivo entra no mapa pela posição atual do veículo. Se o servidor não responder, segue o jeito antigo.
+  let geoSrv = {};
+  if (currentRole === 'admin') {
+    const _ehLinkVivo = e => /compartilhar\.html\?c=/.test(String(e || ''));
+    const pedir = Array.from(new Set(enderecos.filter(e => _ehLinkVivo(e) || !cacheCoord[e] || _coordSuspeita(cacheCoord[e]))));
+    if (pedir.length) {
+      if (labelEl) labelEl.textContent = 'Buscando endereços no Google...';
+      try {
+        const r = await Promise.race([_chamarRemocoes({ acao: 'geo_os', enderecos: pedir }), new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), 30000))]);
+        geoSrv = (r && r.geo) || {};
+      } catch (e) { console.warn('[mapa] Google pelo servidor falhou, usando o mapa gratuito:', e && e.message); }
+    }
+  }
 
   for (let i = 0; i < total; i++) {
     const o    = listaOS[i];
@@ -11591,6 +11605,14 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     // 2. Usar cache se disponível — não chama Nominatim (13/10/2026: centro de cidade guardado por engano é ignorado)
     let coord = cacheCoord[o.endereco] || null;
     if (coord && _coordSuspeita(coord)) coord = null;
+    const _srv = geoSrv[o.endereco];
+    if (/compartilhar\.html\?c=/.test(o.endereco)) { // link ao vivo: sempre a posição de agora (nunca do cache)
+      if (_srv && isFinite(_srv.lat)) { coord = { lat: _srv.lat, lng: _srv.lng, nivel: 'exato', vivo: true }; }
+      else { _semLocal.push({ nome: (o.nome || '').split(' ')[0] || '?', motivo: (_srv && _srv.erro) ? _srv.erro + '.' : 'não consegui a posição do veículo pelo link de localização.' }); continue; }
+    } else if (!coord && _srv && isFinite(_srv.lat)) {
+      coord = { lat: _srv.lat, lng: _srv.lng, nivel: _srv.nivel || 'exato' };
+      if (coord.nivel !== 'bairro') gasRequest({ action: 'salvarCoordenadas', endereco: o.endereco, lat: coord.lat, lng: coord.lng });
+    }
 
     if (!coord) {
       // 3. Geocodificar e salvar no cache para a próxima vez
@@ -11626,7 +11648,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     const tipoCor = tipo.toLowerCase().includes('manut') ? '#f59e0b' : tipo.toLowerCase().includes('remo') || tipo.toLowerCase().includes('retir') ? '#ef4444' : '#10b981';
 
     // Se o endereço é coordenada, o Maps navega com precisão total
-    const _coordDireta = _detectarCoordenada(o.endereco);
+    const _coordDireta = _detectarCoordenada(o.endereco) || (coord.vivo ? { lat: coord.lat, lng: coord.lng } : null); // 01/12/2026 (v188): link ao vivo navega até o veículo
     const mapsUrl = _coordDireta
       ? 'https://www.google.com/maps/dir/?api=1&destination=' + _coordDireta.lat + ',' + _coordDireta.lng
       : 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(o.endereco || '');
