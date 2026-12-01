@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-11-28-v185-excluir-caixa-em-massa';
+const BUILD_VERSION = '2026-11-30-v186-tecnico-relogin-firebase';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -2092,6 +2092,21 @@ function _pedirReconexaoAdmin() {
   _reconexaoPedida = true;
   abrirModalAdmin();
   document.querySelector('#modal-admin-login .modal-sub').textContent = 'A conexão do admin expirou neste aparelho (senha trocada?). Digite a senha uma vez para reconectar.';
+}
+
+// 30/11/2026 (v186): técnico com sessão salva mas SEM login no Firebase grava só na Planilha
+// (a mudança não chega no admin). Nesse caso pede para entrar de novo com a senha.
+async function _conferirLoginFirebaseTecnico() {
+  if (!auth || currentRole !== 'tech' || !currentUser) return;
+  const esperado = String(TECH_EMAIL[currentUser] || '').toLowerCase();
+  if (!esperado) return;
+  const u = await _esperarUsuarioFirebase(5000);
+  if (u && String(u.email || '').toLowerCase() === esperado) return;
+  if (!navigator.onLine) return; // sem internet: confere na próxima abertura
+  const nome = currentUser;
+  doLogout(true);
+  try { document.getElementById('login-user').value = nome; } catch (e) {}
+  showToast('Entre de novo com sua senha para o app sincronizar com o escritório.', 'error');
 }
 
 async function _conferirLoginFirebaseAdmin() {
@@ -12753,7 +12768,7 @@ setTimeout(carregarLeaflet, 5000);
         // Renovar sessão a cada abertura para nunca expirar em uso regular
         localStorage.setItem('session', JSON.stringify({ user: sess.user, role: sess.role, ts: Date.now() }));
         if (sess.role === 'admin') { showAdminScreen(); setTimeout(_conferirLoginFirebaseAdmin, 1500); }
-        else showTechScreen();
+        else { showTechScreen(); setTimeout(_conferirLoginFirebaseTecnico, 2000); }
         return;
       }
     }
