@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-01-v188-mapa-google';
+const BUILD_VERSION = '2026-12-01-v189-mapa-google-desenho';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11533,12 +11533,43 @@ function _montarTentativas(endereco) {
   return [...new Set(tentativas)];
 }
 
+/* 01/12/2026 (v189, dono: "troca no admin e nos técnicos também"): o desenho do mapa passa a ser o do Google
+   (mesma chave do mapa do app, restrita a rastreandogps.github.io; plugin GoogleMutant por baixo do Leaflet).
+   Abre primeiro o gratuito e troca para o Google quando ele carrega; se o Google falhar, fica o gratuito. */
+const _GM_CHAVE = 'AIzaSyCJqHbTiW6ve7X4uVV9p29ngWvh0iw_qoI';
+let _gmCarregando = null;
+function _gmScript(src) {
+  return new Promise(function (ok, falha) { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = ok; s.onerror = function () { s.remove(); falha(new Error('script')); }; document.head.appendChild(s); });
+}
+function _gmCarregar() {
+  if (_gmCarregando) return _gmCarregando;
+  _gmCarregando = new Promise(function (ok, falha) {
+    if (window.google && google.maps && google.maps.Map) return ok();
+    const t = setTimeout(function () { falha(new Error('demorou')); }, 15000);
+    window.gm_authFailure = function () { clearTimeout(t); console.warn('[mapa] Google recusou a chave; fica o mapa gratuito'); falha(new Error('chave')); };
+    window.__gmTecPronto = async function () { try { if (google.maps.importLibrary) await google.maps.importLibrary('maps'); } catch (e) {} clearTimeout(t); ok(); };
+    _gmScript('https://maps.googleapis.com/maps/api/js?key=' + _GM_CHAVE + '&v=weekly&loading=async&language=pt-BR&region=BR&callback=__gmTecPronto').catch(function (e) { clearTimeout(t); falha(e); });
+  }).then(function () {
+    if (L.gridLayer && L.gridLayer.googleMutant) return;
+    return _gmScript('https://cdn.jsdelivr.net/npm/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js')
+      .catch(function () { return _gmScript('https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js'); });
+  }).catch(function (e) { _gmCarregando = null; throw e; });
+  return _gmCarregando;
+}
 function _criarMapa(divId) {
   const map = L.map(divId, { zoomControl: true }).setView([-22.5, -43.2], 9);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const _osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap',
     maxZoom: 18,
   }).addTo(map);
+  _gmCarregar().then(function () {
+    try {
+      if (!map._container || !document.body.contains(map._container)) return;
+      const g = L.gridLayer.googleMutant({ type: 'roadmap', maxZoom: 20 });
+      g.addTo(map); g.bringToBack();
+      setTimeout(function () { try { map.removeLayer(_osm); } catch (_) {} }, 1500);
+    } catch (e) { console.warn('[mapa] Google não entrou, fica o gratuito:', e && e.message); }
+  }).catch(function (e) { console.warn('[mapa] Google não carregou, fica o gratuito:', e && e.message); });
   // Corrige mapa cortado quando criado com a aba ainda renderizando
   setTimeout(function() { try { map.invalidateSize(); } catch(_) {} }, 300);
   setTimeout(function() { try { map.invalidateSize(); } catch(_) {} }, 800);
