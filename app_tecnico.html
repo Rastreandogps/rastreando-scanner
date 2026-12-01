@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-01-v189-mapa-google-desenho';
+const BUILD_VERSION = '2026-12-01-v190-os-viva';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11588,7 +11588,39 @@ function _motivoSemLocal(end) {
   if (!temNum && !cep) return 'falta o número da casa ("' + e + '").';
   return 'o mapa não achou esse endereço ("' + e + '"). Confira o nome da rua ou coloque o CEP.';
 }
+/* 01/12/2026 (v190, dono): OS com link de localização ao vivo = o número anda junto com o veículo (a cada 15 s;
+   parado fica parado). A rota desenhada não muda até "Atualizar mapa". */
+const _DESB_PUB = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/rastreamentoDesbloqueio';
+let _osVivas = [], _osVivasTimer = null;
+async function _posLinkVivo(end) {
+  const m = /compartilhar\.html\?c=([A-Za-z0-9_-]{6,60})/.exec(String(end || '')); if (!m) return null;
+  try {
+    const r = await fetch(_DESB_PUB, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify({ acao: 'compVer', codigo: m[1] }) });
+    if (r.status === 404 || r.status === 410) return { erro: 'o link de localização já expirou ou foi encerrado' };
+    const j = await r.json().catch(function () { return {}; });
+    if (!r.ok || !j.pos || !isFinite(j.pos.lat) || !isFinite(j.pos.lon)) return { erro: 'o link de localização ainda não tem posição do veículo' };
+    return { lat: Number(j.pos.lat), lng: Number(j.pos.lon) };
+  } catch (e) { return null; }
+}
+function _osVivasLigar() {
+  if (_osVivasTimer) clearInterval(_osVivasTimer);
+  if (!_osVivas.length) { _osVivasTimer = null; return; }
+  _osVivasTimer = setInterval(async function () {
+    if (document.hidden) return;
+    for (const v of _osVivas.slice()) {
+      try {
+        if (!v.mk || !v.map || !v.map.hasLayer(v.mk)) { _osVivas = _osVivas.filter(function (x) { return x !== v; }); continue; }
+        const p = await _posLinkVivo(v.end);
+        if (!p || !isFinite(p.lat)) continue;
+        const k = p.lat + ',' + p.lng; if (k === v.ult) continue; // parado: não mexe
+        v.ult = k; v.mk.setLatLng([p.lat, p.lng]);
+      } catch (_) {}
+    }
+    if (!_osVivas.length) { clearInterval(_osVivasTimer); _osVivasTimer = null; }
+  }, 15000);
+}
 async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
+  _osVivas = _osVivas.filter(function (v) { return v.map !== map; });
   const total = listaOS.length;
   const _pontosAqui = _pontosRotaPara(modo); // 14/10/2026: pontos marcados pelo escritório que entram nesta rota
   if (total === 0 && !_pontosAqui.length) {
@@ -11638,8 +11670,10 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     if (coord && _coordSuspeita(coord)) coord = null;
     const _srv = geoSrv[o.endereco];
     if (/compartilhar\.html\?c=/.test(o.endereco)) { // link ao vivo: sempre a posição de agora (nunca do cache)
-      if (_srv && isFinite(_srv.lat)) { coord = { lat: _srv.lat, lng: _srv.lng, nivel: 'exato', vivo: true }; }
-      else { _semLocal.push({ nome: (o.nome || '').split(' ')[0] || '?', motivo: (_srv && _srv.erro) ? _srv.erro + '.' : 'não consegui a posição do veículo pelo link de localização.' }); continue; }
+      let _srvL = _srv;
+      if (!(_srvL && isFinite(_srvL.lat))) { const _pv = await _posLinkVivo(o.endereco); if (_pv) _srvL = _pv; } // 01/12/2026 (v190): técnico também
+      if (_srvL && isFinite(_srvL.lat)) { coord = { lat: _srvL.lat, lng: _srvL.lng, nivel: 'exato', vivo: true }; }
+      else { _semLocal.push({ nome: (o.nome || '').split(' ')[0] || '?', motivo: (_srvL && _srvL.erro) ? _srvL.erro + '.' : 'não consegui a posição do veículo pelo link de localização.' }); continue; }
     } else if (!coord && _srv && isFinite(_srv.lat)) {
       coord = { lat: _srv.lat, lng: _srv.lng, nivel: _srv.nivel || 'exato' };
       if (coord.nivel !== 'bairro') gasRequest({ action: 'salvarCoordenadas', endereco: o.endereco, lat: coord.lat, lng: coord.lng });
@@ -11816,6 +11850,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     const _mk = L.marker([plotLat, plotLng], { icon: _pinIcon(cor, ini, modo, o.ordemDia || 0, _tipoPino, (o.nome || '').split(' ')[0], _valorNumOS(o)) })
       .addTo(map)
       .bindPopup(popup, { maxWidth: 260 });
+    if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng });
     _marcadoresOS[o.id] = { marker: _mk, cor: cor, ini: ini, modo: modo, tipo: _tipoPino, nome: (o.nome || '').split(' ')[0], valor: _valorNumOS(o) }; // 13/10/2026: o roteirizador numera dentro da bolinha
 
     bounds.push([plotLat, plotLng]);
@@ -11842,6 +11877,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     _rotasPorTech[_techKey].push({ lat: lat, lng: lng, nome: '🎯 ' + (p.nome || 'Ponto'), data: p.dia, ordemDia: 0, id: idp, tech: p.tech, endereco: '', veiculo: '', proxima: false, ponto: true });
   });
 
+  try { _osVivasLigar(); } catch (_) {} // 01/12/2026 (v190): números das OS com link ao vivo andam com o veículo
   if (loadingWrap) loadingWrap.classList.add('hide');
 
   // Desenhar rotas otimizadas por técnico
