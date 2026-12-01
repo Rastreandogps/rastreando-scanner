@@ -380,7 +380,7 @@
   }
   .form-field input:focus, .form-field select:focus, .form-field textarea:focus { border-color: var(--admin); }
   .form-field input.campo-erro, .form-field select.campo-erro, .form-field textarea.campo-erro {
-    border-color: var(--danger) !important; background: rgba(239,68,68,.06);
+    border-color: var(--danger) !important; background: rgba(239,68,68,.08); box-shadow: 0 0 0 2px rgba(239,68,68,.25);
   }
   .f-veiculo-bloq-toggle.bloq-erro button { border-color: var(--danger) !important; }
   .btn-primary {
@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-01-v190-os-viva';
+const BUILD_VERSION = '2026-12-01-v191-campo-vermelho';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -5141,6 +5141,18 @@ function enviarConfirmacaoCliente() {
 // ════════════════════════════════
 // SUBMETER OS – IMPORTADA
 // ════════════════════════════════
+/* 01/12/2026 (v191, dono): campo obrigatório vazio fica VERMELHO (e a tela vai até ele), não só o aviso */
+function _marcarFaltando(campos) {
+  let primeiro = null;
+  campos.forEach(function (c) {
+    const el = document.getElementById(c[0]); if (!el) return;
+    if (c[1]) { el.classList.remove('campo-erro'); return; }
+    el.classList.add('campo-erro'); if (!primeiro) primeiro = el;
+    ['input', 'change'].forEach(function (ev) { el.addEventListener(ev, function () { el.classList.remove('campo-erro'); }, { once: true }); });
+  });
+  if (primeiro) { showToast('Preencha os campos em vermelho', 'error'); try { primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' }); primeiro.focus({ preventScroll: true }); } catch (_) {} return true; }
+  return false;
+}
 async function submitImportOS() {
   const nome    = document.getElementById('if-nome').value.trim();
   const tel     = document.getElementById('if-tel').value.trim();
@@ -5152,7 +5164,7 @@ async function submitImportOS() {
   const valorInst = document.getElementById('if-valor')?.value?.trim() || '';
   const tecnico = document.getElementById('if-tecnico').value;
 
-  if (!nome || !tel || !end || !tecnico) { showToast('Preencha os campos obrigatórios (*)', 'error'); return; }
+  if (_marcarFaltando([['if-nome', nome], ['if-tel', tel], ['if-end', end], ['if-tecnico', tecnico]])) return;
 
   const countEl = document.getElementById('if-v-count');
   const count   = countEl ? parseInt(countEl.value) || 0 : 0;
@@ -8975,7 +8987,7 @@ async function confirmarEdit() {
   const obs     = document.getElementById('edit-obs').value.trim();
   const valor   = document.getElementById('edit-valor').value.trim();
 
-  if (!nome || !tel || !end) { showToast('Preencha os campos obrigatórios', 'error'); return; }
+  if (_marcarFaltando([['edit-nome', nome], ['edit-tel', tel], ['edit-end', end]])) return;
 
   fecharModalEdit();
   setAdminSyncStatus('syncing');
