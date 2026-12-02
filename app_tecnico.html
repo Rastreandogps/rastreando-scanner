@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-01-v191-campo-vermelho';
+const BUILD_VERSION = '2026-12-02-v192-icone-do-veiculo';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -12183,16 +12183,28 @@ function _motoPopupHTML(t) {
     /* 22/10/2026 (pedido do dono): travar o mapa na moto (o mapa acompanha enquanto ela anda) */
     '<button type="button" data-motoseguir="' + esc(t.tecnico) + '" style="width:100%;margin-top:6px;padding:7px 8px;border-radius:8px;border:0;cursor:pointer;font-size:11.5px;font-weight:800;' + (_motoSeguir === t.tecnico ? 'background:#fee2e2;color:#b91c1c;">✕ Parar de seguir' : 'background:#7c3aed;color:#fff;">📌 Seguir no mapa') + '</button>';
 }
+/* 02/12/2026 (v192, dono): a moto/veículo do técnico aparece com o MESMO ícone escolhido no mapa principal (foto vista de cima, icv/ do app).
+   Sem ícone escolhido (ou tipo sem foto): continua a seta. Tabelas iguais às do compartilhar.html. */
+const _IC_NOMES={verde:'#4d5b3a',branco:'#f8fafc',prata:'#cbd5e1',preto:'#1f2937',vermelho:'#dc2626',azul:'#2563eb',amarelo:'#facc15'};
+const _IC_REAL={carro:['branco','preto','prata','vermelho','azul'],compacto:['branco','preto','prata','vermelho','azul'],suv:['branco','preto','prata','vermelho','azul'],picape:['branco','preto','prata','vermelho','azul'],
+  moto:['preto','vermelho','azul','branco'],motoesp:['preto','vermelho','azul','branco'],motobau:['preto','vermelho','azul','branco'],naked:['preto','vermelho'],trail:['prata','azul'],bigtrail:['branco','prata'],scooter:['branco','preto'],scooteradv:['preto','verde'],van:['branco','amarelo','vermelho','azul','preto'],
+  onibus:['branco','azul','vermelho'],rodoviario:['branco','azul','vermelho'],tanque:['prata','branco'],caminhao:['branco'],guincho:['branco'],prancha:['branco'],pranchacarro:['branco'],
+  vasculhante:['branco'],munck:['branco'],reboque:['branco'],reboqueonibus:['branco'],carreta:['branco'],retro:['amarelo'],carregadeira:['amarelo'],escavadeira:['amarelo']};
+const _IC_TAM={moto:46,motoesp:46,motobau:48,naked:46,trail:48,bigtrail:50,scooter:48,scooteradv:48,carro:48,compacto:46,suv:50,picape:52,van:52};
+function _icHex(h){ h=String(h||'').replace('#',''); return [0,2,4].map(function(i){ return parseInt(h.substr(i,2),16)||0; }); }
+function _icCor(tipo,cor){ const l=_IC_REAL[tipo]; if(!l) return ''; if(!/^#[0-9a-f]{6}$/i.test(String(cor||''))) return l[0];
+  const c=_icHex(cor); let m=l[0],d=1e9; l.forEach(function(n){ const x=_icHex(_IC_NOMES[n]); const e=(x[0]-c[0])**2+(x[1]-c[1])**2+(x[2]-c[2])**2; if(e<d){d=e;m=n} }); return m; }
 function _motoIcone(tech, t, cor) {
   const faz = t.ultimoMs ? Math.round((Date.now() - t.ultimoMs) / 60000) : null;
   const quando = faz == null ? 'sem sinal' : (faz < 1 ? 'agora' : faz < 60 ? 'há ' + faz + ' min' : 'há ' + Math.round(faz / 60) + ' h');
   const mov = t.pos && t.pos.kmh > 3;
+  const _icTipo = _IC_REAL[t.icone] ? t.icone : '', _icT = _IC_TAM[t.icone] || 56;
   const prox = (_firestoreTodasOrdens || []).find(function(o) { return o.proxima && o.tecnico === tech && o.status !== 'concluido'; });
   return L.divIcon({
     className: '',
     html: '<div style="position:relative;width:34px;height:34px;">' +
       '<div style="position:absolute;bottom:38px;left:50%;transform:translateX(-50%);background:' + cor + ';color:white;font-size:10px;font-weight:800;padding:2px 7px;border-radius:10px;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.3);">' + esc(tech) + ' · ' + quando + (mov ? ' · ' + t.pos.kmh + ' km/h' : '') + (prox ? ' → ' + esc((prox.nome || '').split(' ')[0]) : '') + '</div>' +
-      '<div style="width:34px;height:34px;border-radius:50%;background:white;border:3px solid ' + cor + ';box-shadow:0 2px 8px rgba(0,0,0,.35)' + (t.online ? ';animation:motoPulso 2s ease-out infinite' : ';opacity:.6') + ';display:flex;align-items:center;justify-content:center;">' + /* 20/10/2026 (pedido do dono): seta na direção em que a moto anda, no lugar do 🏍 */ '<svg viewBox="0 0 24 24" width="23" height="23" style="transform:rotate(' + (Number(t.pos && t.pos.curso) || 0) + 'deg);transition:transform .4s"><path d="M12 2.5l7 18-7-4-7 4z" fill="' + cor + '" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></div>' +
+      (_icTipo ? '<div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;' + (t.online ? '' : 'opacity:.6;') + '"><svg viewBox="-30 -30 60 60" width="58" height="58" style="width:58px;height:58px;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><g transform="rotate(' + (Number(t.pos && t.pos.curso) || 0) + ')"><image href="https://gps.rastreandogpsbr.com.br/icv/' + _icTipo + '-' + _icCor(_icTipo, t.iconeCor) + '.webp" x="' + (-_icT / 2) + '" y="' + (-_icT / 2) + '" width="' + _icT + '" height="' + _icT + '"/></g></svg></div>' : '<div style="width:34px;height:34px;border-radius:50%;background:white;border:3px solid ' + cor + ';box-shadow:0 2px 8px rgba(0,0,0,.35)' + (t.online ? ';animation:motoPulso 2s ease-out infinite' : ';opacity:.6') + ';display:flex;align-items:center;justify-content:center;">' + /* 20/10/2026 (pedido do dono): seta na direção em que a moto anda, no lugar do 🏍 */ '<svg viewBox="0 0 24 24" width="23" height="23" style="transform:rotate(' + (Number(t.pos && t.pos.curso) || 0) + 'deg);transition:transform .4s"><path d="M12 2.5l7 18-7-4-7 4z" fill="' + cor + '" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></div>') +
     '</div>',
     iconSize: [34, 34], iconAnchor: [17, 17],
   });
