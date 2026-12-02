@@ -1,0 +1,15 @@
+{
+  "name": "Ajuste de Assinatura",
+  "short_name": "Ajuste",
+  "description": "Rastreando GPS — ajuste de assinatura no Asaas",
+  "id": "./ajuste-assinatura.html",
+  "start_url": "./ajuste-assinatura.html",
+  "scope": "./ajuste-assinatura",
+  "display": "standalone",
+  "background_color": "#1B2230",
+  "theme_color": "#1B2230",
+  "icons": [
+    { "src": "ajuste-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "ajuste-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ajuste de Assinatura · Rastreando GPS</title>
+<link rel="manifest" href="ajuste-assinatura.webmanifest">
+<link rel="apple-touch-icon" href="ajuste-icon-apple.png">
+<link rel="icon" href="ajuste-icon-192.png">
+<meta name="theme-color" content="#1B2230">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ajuste">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -481,5 +487,6 @@ async function aplicar() {
   } catch (e) { erro($("aplErr"), e); carregando(btn, false, txt); }
 }
 </script>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('ajuste-sw.js',{scope:'./ajuste-assinatura'}).catch(()=>{});</script>
 </body>
 </html>
