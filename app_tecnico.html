@@ -1107,10 +1107,10 @@
       <!-- Bloqueio de agendamentos de hoje -->
       <div style="margin-bottom:16px;padding:14px 16px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div style="flex:1;min-width:180px;">
-          <div style="font-size:13px;font-weight:700;color:#9a3412;">🚫 Agendamentos de hoje</div>
+          <div style="font-size:13px;font-weight:700;color:#9a3412;">🚫 Dias sem agendamento</div>
           <div style="font-size:11.5px;color:#9a3412;opacity:.85;margin-top:2px;" id="bloqueio-hoje-status">Verificando...</div>
         </div>
-        <button id="bloqueio-hoje-btn" onclick="toggleBloqueioHoje()" style="padding:9px 16px;border:1.5px solid #9a3412;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;background:#fff;color:#9a3412;">Bloquear hoje</button>
+        <button id="bloqueio-hoje-btn" onclick="abrirBloqueioDias()" style="padding:9px 16px;border:1.5px solid #9a3412;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;background:#fff;color:#9a3412;">📅 Escolher dias</button>
       </div>
       <!-- Liberar hoje: Manutenção e Retirada (qualquer dia e horário) -->
       <div style="margin-bottom:16px;padding:14px 16px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:12px;">
@@ -1145,7 +1145,7 @@
         function resumo() {
           var r = document.getElementById('hoje-ctl-resumo'); if (!r) return;
           var b = document.getElementById('bloqueio-hoje-btn'), m = document.getElementById('liberar-manutencao-btn'), t = document.getElementById('liberar-retirada-btn'), st = document.getElementById('bloqueio-hoje-status');
-          var bloq = !!(b && /^Desbloquear/.test(b.textContent.trim()));
+          var bloq = !!(b && b.getAttribute('data-hoje') === '1'); /* 05/12/2026: calendário de dias bloqueados */
           var lib = [];
           if (m && /^✓/.test(m.textContent.trim())) lib.push('manutenção');
           if (t && /^✓/.test(t.textContent.trim())) lib.push('retirada');
@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-05-v196-caixa-enxuta-cpf';
+const BUILD_VERSION = '2026-12-05-v197-dias-sem-agendamento';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -9399,62 +9399,89 @@ function _hojeEmBR() {
   return String(agora.getDate()).padStart(2,'0') + '/' + String(agora.getMonth()+1).padStart(2,'0') + '/' + agora.getFullYear();
 }
 
-function _atualizarBotaoBloqueioHoje(bloqueado) {
+/* 05/12/2026 (dono): em vez de só "Bloquear hoje", um CALENDÁRIO para marcar os dias sem agendamento.
+   Guarda em configuracoes/bloqueioAgendamento: datas ["AAAA-MM-DD", ...] + (para as páginas antigas) ativo/data de hoje. */
+var _bloqDias = [], _bloqSel = {}, _bloqMes = null;
+function _hojeISO() { const a = new Date(); return a.getFullYear() + '-' + String(a.getMonth() + 1).padStart(2, '0') + '-' + String(a.getDate()).padStart(2, '0'); }
+function _bloqLer(d) {
+  const hoje = _hojeISO(), set = {};
+  (Array.isArray(d && d.datas) ? d.datas : []).forEach(function (x) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(x)) && String(x) >= hoje) set[String(x)] = 1; });
+  if (d && d.ativo && d.data === _hojeEmBR()) set[hoje] = 1;
+  return Object.keys(set).sort();
+}
+function _atualizarBotaoBloqueioHoje(dias) {
   const btn = document.getElementById('bloqueio-hoje-btn');
   const status = document.getElementById('bloqueio-hoje-status');
   if (!btn || !status) return;
-  if (bloqueado) {
-    btn.textContent = 'Desbloquear hoje';
-    btn.style.background = '#dc2626';
-    btn.style.borderColor = '#dc2626';
-    btn.style.color = '#fff';
-    status.textContent = 'Hoje está bloqueado — o formulário do cliente não oferece o dia de hoje.';
-  } else {
-    btn.textContent = 'Bloquear hoje';
-    btn.style.background = '#fff';
-    btn.style.borderColor = '#9a3412';
-    btn.style.color = '#9a3412';
-    status.textContent = 'Hoje está liberado normalmente para agendamento.';
-  }
+  _bloqDias = Array.isArray(dias) ? dias : [];
+  const hoje = _hojeISO(), temHoje = _bloqDias.indexOf(hoje) >= 0;
+  btn.setAttribute('data-hoje', temHoje ? '1' : '0');
+  btn.style.background = _bloqDias.length ? '#dc2626' : '#fff';
+  btn.style.borderColor = _bloqDias.length ? '#dc2626' : '#9a3412';
+  btn.style.color = _bloqDias.length ? '#fff' : '#9a3412';
+  btn.textContent = '📅 Escolher dias' + (_bloqDias.length ? ' (' + _bloqDias.length + ')' : '');
+  const br = function (x) { return x === hoje ? 'hoje' : x.slice(8) + '/' + x.slice(5, 7); };
+  status.textContent = _bloqDias.length ? 'Sem agendamento: ' + _bloqDias.slice(0, 12).map(br).join(', ') + (_bloqDias.length > 12 ? '…' : '') + '.' : 'Nenhum dia bloqueado.';
 }
-
 async function carregarStatusBloqueioHoje() {
   const status = document.getElementById('bloqueio-hoje-status');
   const db = getFirestoreDb();
   if (!db) { if (status) status.textContent = 'Não foi possível verificar (sem conexão com o Firebase).'; return; }
   try {
     const snap = await db.collection('configuracoes').doc('bloqueioAgendamento').get();
-    const d = snap.exists ? (snap.data() || {}) : {};
-    const bloqueadoHoje = !!d.ativo && d.data === _hojeEmBR();
-    _atualizarBotaoBloqueioHoje(bloqueadoHoje);
+    _atualizarBotaoBloqueioHoje(_bloqLer(snap.exists ? (snap.data() || {}) : {}));
   } catch (e) {
-    console.warn('[Firestore] Não conseguiu carregar o status do bloqueio de hoje:', e);
+    console.warn('[Firestore] Não conseguiu carregar os dias bloqueados:', e);
     if (status) status.textContent = 'Não foi possível verificar agora.';
   }
 }
-
-async function toggleBloqueioHoje() {
+function _bloqDesenhar() {
+  const cx = document.getElementById('bloq-dias-cal'); if (!cx) return;
+  const y = _bloqMes.getFullYear(), m = _bloqMes.getMonth(), hoje = _hojeISO(), fim = new Date(y, m + 1, 0).getDate(), ini = new Date(y, m, 1).getDay();
+  const MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  let h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+    '<button onclick="_bloqMudarMes(-1)" style="width:38px;height:38px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:10px;font-size:18px;cursor:pointer;">‹</button>' +
+    '<b style="font-size:15px;color:#1a2744;">' + MES[m] + ' ' + y + '</b>' +
+    '<button onclick="_bloqMudarMes(1)" style="width:38px;height:38px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:10px;font-size:18px;cursor:pointer;">›</button></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;">' +
+    ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(function (x) { return '<div style="font-size:11px;font-weight:700;color:#94a3b8;padding:2px 0;">' + x + '</div>'; }).join('');
+  for (let i = 0; i < ini; i++) h += '<div></div>';
+  for (let d = 1; d <= fim; d++) {
+    const iso = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'), pass = iso < hoje, sel = !!_bloqSel[iso];
+    h += '<button ' + (pass ? 'disabled' : 'onclick="_bloqToque(\'' + iso + '\')"') + ' style="aspect-ratio:1;border-radius:10px;font-size:14px;font-weight:700;cursor:' + (pass ? 'default' : 'pointer') + ';border:' + (iso === hoje ? '2px solid #9a3412' : '1px solid #e2e8f0') + ';background:' + (sel ? '#dc2626' : '#fff') + ';color:' + (sel ? '#fff' : pass ? '#cbd5e1' : '#1a2744') + ';">' + d + '</button>';
+  }
+  const n = Object.keys(_bloqSel).length;
+  cx.innerHTML = h + '</div><div style="margin-top:10px;font-size:12px;color:#64748b;">' + (n ? n + ' dia' + (n > 1 ? 's' : '') + ' marcado' + (n > 1 ? 's' : '') + ' (em vermelho). Toque de novo para desmarcar.' : 'Toque nos dias que não terão agendamento.') + '</div>';
+}
+function _bloqMudarMes(n) { _bloqMes = new Date(_bloqMes.getFullYear(), _bloqMes.getMonth() + n, 1); _bloqDesenhar(); }
+function _bloqToque(iso) { if (_bloqSel[iso]) delete _bloqSel[iso]; else _bloqSel[iso] = 1; _bloqDesenhar(); }
+function fecharBloqueioDias() { const el = document.getElementById('bloq-dias-modal'); if (el) el.remove(); }
+function abrirBloqueioDias() {
+  fecharBloqueioDias();
+  _bloqSel = {}; _bloqDias.forEach(function (x) { _bloqSel[x] = 1; });
+  const a = new Date(); _bloqMes = new Date(a.getFullYear(), a.getMonth(), 1);
+  const el = document.createElement('div'); el.id = 'bloq-dias-modal';
+  el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;';
+  el.onclick = function (ev) { if (ev.target === el) fecharBloqueioDias(); };
+  el.innerHTML = '<div style="background:#fff;border-radius:16px;padding:16px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.3);">' +
+    '<div style="font-size:15px;font-weight:800;color:#9a3412;margin-bottom:10px;">🚫 Dias sem agendamento</div><div id="bloq-dias-cal"></div>' +
+    '<div style="display:flex;gap:8px;margin-top:14px;"><button onclick="fecharBloqueioDias()" style="flex:1;padding:11px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;">Cancelar</button>' +
+    '<button id="bloq-dias-ok" onclick="salvarBloqueioDias()" style="flex:1;padding:11px;border:none;background:#16a34a;color:#fff;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;">OK</button></div></div>';
+  document.body.appendChild(el); _bloqDesenhar();
+}
+async function salvarBloqueioDias() {
   const db = getFirestoreDb();
   if (!db) { alert('Sem conexão com o Firebase agora. Tente de novo em instantes.'); return; }
-  const btn = document.getElementById('bloqueio-hoje-btn');
-  if (btn) btn.disabled = true;
+  const ok = document.getElementById('bloq-dias-ok'); if (ok) ok.disabled = true;
   try {
-    const ref = db.collection('configuracoes').doc('bloqueioAgendamento');
-    const snap = await ref.get();
-    const d = snap.exists ? (snap.data() || {}) : {};
-    const bloqueadoAgora = !!d.ativo && d.data === _hojeEmBR();
-    if (bloqueadoAgora) {
-      await ref.set({ ativo: false }, { merge: true });
-      _atualizarBotaoBloqueioHoje(false);
-    } else {
-      await ref.set({ ativo: true, data: _hojeEmBR(), atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() });
-      _atualizarBotaoBloqueioHoje(true);
-    }
+    const hoje = _hojeISO(), dias = Object.keys(_bloqSel).filter(function (x) { return x >= hoje; }).sort();
+    await db.collection('configuracoes').doc('bloqueioAgendamento').set({ datas: dias, ativo: dias.indexOf(hoje) >= 0, data: _hojeEmBR(), atualizadoEm: firebase.firestore.FieldValue.serverTimestamp() });
+    _atualizarBotaoBloqueioHoje(dias); fecharBloqueioDias();
+    showToast(dias.length ? '🚫 ' + dias.length + ' dia' + (dias.length > 1 ? 's' : '') + ' sem agendamento.' : 'Nenhum dia bloqueado.', 'success');
   } catch (e) {
-    console.warn('[Firestore] Não conseguiu atualizar o bloqueio de hoje:', e);
-    alert('Não foi possível atualizar agora. Tente de novo.');
-  } finally {
-    if (btn) btn.disabled = false;
+    console.warn('[Firestore] Não conseguiu salvar os dias bloqueados:', e);
+    alert('Não foi possível salvar agora. Tente de novo.');
+    if (ok) ok.disabled = false;
   }
 }
 
