@@ -660,6 +660,8 @@ body.modal-aberto{overflow:hidden}
 .g-chip{flex:1 1 auto;min-height:40px;padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer;text-align:center;white-space:nowrap}
 .g-chip:active{background:rgba(255,255,255,.28)}
 .g-chip.alerta{background:#FDE68A;border-color:#FDE68A;color:#78350F}
+.g-chips.baixo{margin-top:0;padding-top:0;border-top:0}
+.g-chips.baixo .g-chip:not(.alerta){background:#EEF2FF;border-color:#C7D2FE;color:#1E3A8A}
 .g-saldo.azul .g-aviso{grid-column:1 / -1;font-size:.7rem;font-style:italic;opacity:.75;line-height:1.35;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.18)}
 @media(max-width:560px){
   .g-topo{grid-template-columns:1fr;gap:8px}
@@ -3078,6 +3080,7 @@ body.modal-aberto{overflow:hidden}
       try { localStorage.setItem('gestaoBase', JSON.stringify(BASE)); } catch (e2) { /* sem espaço: segue sem guardar */ }
     } catch (e) { BASE = anterior || { erro: (e && e.message) || 'Não foi possível ler.' }; } // se falhar, mantém o último valor
     var box = $('g-base'); if (box) box.innerHTML = htmlBase();
+    var bx2 = $('g-assin-baixo'); if (bx2) bx2.innerHTML = (BASE && !BASE.erro) ? chipsAssin() : '';
   }
   function htmlBase() {
     if (!BASE) return '<div class="g-saldo-lbl">👥 Assinantes ativos</div><div class="g-saldo-v" style="font-size:1rem;opacity:.8">Carregando...</div>';
@@ -3090,14 +3093,15 @@ body.modal-aberto{overflow:hidden}
         '<span>' + c.entram + ' entram · ' + c.saem + ' saíram</span>' +
         '</div>' + (new Date().getDate() <= 5 ? '<div class="g-aviso">Até o dia 5 a diferença aparece maior: os boletos do dia 20 ainda não foram gerados.</div>' : '');
     }
-    return '<div class="g-saldo-lbl">👥 Assinantes ativos</div><div class="g-saldo-v">' + BASE.clientes + '</div><div class="g-saldo-h">' + BASE.assinaturas + (BASE.assinaturas === 1 ? ' assinatura' : ' assinaturas') + ' · às ' + new Date(BASE.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' + chipsAssin() + cres;
+    return '<div class="g-saldo-lbl">👥 Assinantes ativos</div><div class="g-saldo-v">' + BASE.clientes + '</div><div class="g-saldo-h">' + BASE.assinaturas + (BASE.assinaturas === 1 ? ' assinatura' : ' assinaturas') + ' · às ' + new Date(BASE.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' + cres;
   }
   /* 10/11/2026 (dono): quantos no plano anual e quantos com 2+ assinaturas ativas (toque abre a lista) */
   function chipsAssin() {
     var p = [];
     if (BASE.anuais != null) p.push('<button type="button" class="g-chip" data-as="anuais">📅 ' + BASE.anuais + ' no plano anual ›</button>');
     if (BASE.emDobro) p.push('<button type="button" class="g-chip alerta" data-as="emDobro">⚠️ ' + BASE.emDobro + (BASE.emDobro === 1 ? ' cliente' : ' clientes') + ' com 2+ assinaturas ›</button>');
-    return p.length ? '<div class="g-chips">' + p.join('') + '</div>' : '';
+    /* 05/12/2026 (dono): saiu do cartão azul do topo e desceu para depois dos PIX avulsos */
+    return p.length ? '<div class="g-titulo">Assinaturas para conferir</div><div class="g-chips baixo">' + p.join('') + '</div>' : '';
   }
   async function abrirAssin(tipo) {
     $('as-titulo').textContent = tipo === 'anuais' ? '📅 Plano anual' : '⚠️ Clientes com 2 ou mais assinaturas ativas';
@@ -3198,6 +3202,7 @@ body.modal-aberto{overflow:hidden}
             '<details class="g-av-lista"><summary>Ver quem fez PIX avulso</summary><div class="cls-info" style="margin-top:8px">Cobranças fora de assinatura (vendas, PIX soltos). Pró-rata e acordos do Regularizar não entram.</div><div id="g-av-itens">' + htmlAvulsos() + '</div></details>' +
           '</div>';
       })() +
+      '<div id="g-assin-baixo">' + ((BASE && !BASE.erro) ? chipsAssin() : '') + '</div>' +
       '<div class="g-titulo">Ajustar a chance de cada classe</div>' +
       '<div class="g-tabela-box"><table class="g-tabela"><thead><tr><th>Classe</th><th>Clientes</th><th>Potencial</th><th>% que recebo</th><th>Esperado no mês</th><th>Já recebido</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
       '<div class="cls-info" style="margin-top:8px">Esperado no mês = potencial × %. "Ainda falta receber" = esperado − já recebido; quando o recebido passa do esperado, aparece como superávit da estimativa. O card Total mostra só números reais.</div>' +
