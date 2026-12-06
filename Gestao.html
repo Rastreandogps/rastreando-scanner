@@ -661,6 +661,13 @@ body.modal-aberto{overflow:hidden}
 .g-chip:active{background:rgba(255,255,255,.28)}
 .g-chip.alerta{background:#FDE68A;border-color:#FDE68A;color:#78350F}
 .g-chips.baixo{margin-top:0;padding-top:0;border-top:0}
+#aba-imposto{display:grid;gap:14px;padding:8px 0}
+#aba-imposto[hidden]{display:none}
+.imp-box{background:#fff;border:2px solid var(--border);border-radius:16px;padding:22px 18px;text-align:center}
+.imp-l{font-size:.9rem;color:var(--text-3);font-weight:700}
+.imp-v{font-size:2.4rem;font-weight:800;margin-top:6px;color:#1B3A6B}
+.imp-ap{background:#ECFDF5;border-color:#86EFAC}
+.imp-ap .imp-v{color:#15803D}
 .g-chips.baixo .g-chip:not(.alerta){background:#EEF2FF;border-color:#C7D2FE;color:#1E3A8A}
 .g-saldo.azul .g-aviso{grid-column:1 / -1;font-size:.7rem;font-style:italic;opacity:.75;line-height:1.35;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.18)}
 @media(max-width:560px){
@@ -887,6 +894,7 @@ body.modal-aberto{overflow:hidden}
     <button type="button" data-tab="despesas">💸 Despesas<span class="tab-sub" id="sub-desp"></span><span class="tab-sub mini" id="sub-desp-pago"></span></button>
     <button type="button" data-tab="metas">🎯 Metas</button>
     <button type="button" data-tab="metricas">📈 Métricas</button>
+    <button type="button" data-tab="imposto">🏦 Imposto pessoal</button>
     <button type="button" data-tab="indicacoes">🎁 Indicações <span id="cnt-indicacoes"></span></button>
   </div>
   <div class="aviso-atual" id="aviso-atualizando" hidden></div>
@@ -1045,6 +1053,11 @@ body.modal-aberto{overflow:hidden}
 
   <div id="aba-metricas" hidden>
     <div id="metricas-conteudo"></div>
+  </div>
+  <!-- 06/12/2026 (dono): imposto pessoal — só dois números: o que entrou hoje e quanto aplicar -->
+  <div id="aba-imposto" hidden>
+    <div class="imp-box"><div class="imp-l">Entrou hoje</div><div class="imp-v" id="imp-entrou">—</div></div>
+    <div class="imp-box imp-ap"><div class="imp-l">Aplicar</div><div class="imp-v" id="imp-aplicar">—</div></div>
   </div>
 
   <div id="aba-indicacoes" hidden>
@@ -1570,7 +1583,7 @@ body.modal-aberto{overflow:hidden}
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('ativo', x === b); });
       $('editor-dois').style.display = abaAtual === 'dois' ? '' : 'none';
       $('editor-um').style.display = abaAtual === 'um' ? '' : 'none';
-      var abaExtra = abaAtual === 'retornos' || abaAtual === 'classif' || abaAtual === 'pagos' || abaAtual === 'gestao' || abaAtual === 'despesas' || abaAtual === 'metas' || abaAtual === 'indicacoes' || abaAtual === 'metricas';
+      var abaExtra = abaAtual === 'retornos' || abaAtual === 'classif' || abaAtual === 'pagos' || abaAtual === 'gestao' || abaAtual === 'despesas' || abaAtual === 'metas' || abaAtual === 'indicacoes' || abaAtual === 'metricas' || abaAtual === 'imposto';
       $('toolbar-clientes').style.display = abaExtra ? 'none' : '';
       $('painel-filtros').classList.toggle('aba-sem-filtro', abaExtra); // os filtros de Medalha/Vence/Envio/Retorno são só da lista de devedores
       $('linha-limpar').style.display = abaExtra ? 'none' : '';
@@ -1584,11 +1597,13 @@ body.modal-aberto{overflow:hidden}
       $('aba-despesas').hidden = abaAtual !== 'despesas';
       $('aba-metas').hidden = abaAtual !== 'metas';
       $('aba-metricas').hidden = abaAtual !== 'metricas';
+      $('aba-imposto').hidden = abaAtual !== 'imposto';
       $('aba-indicacoes').hidden = abaAtual !== 'indicacoes';
       if (abaAtual === 'retornos') renderRetornos();
       else if (abaAtual === 'despesas') abrirDespesas();
       else if (abaAtual === 'metas') abrirMetas();
       else if (abaAtual === 'metricas') abrirMetricas();
+      else if (abaAtual === 'imposto') abrirImposto();
       else if (abaAtual === 'indicacoes') abrirIndicacoes();
       else if (abaAtual === 'gestao') abrirGestao();
       else if (abaAtual === 'classif' || abaAtual === 'pagos') abrirClassificacao();
@@ -1610,7 +1625,7 @@ body.modal-aberto{overflow:hidden}
   })();
 
   // ---------- ABA FAVORITA (abre sempre nela) ----------
-  var ABAS_GESTAO = ['gestao', 'dois', 'um', 'cobranca', 'pagos', 'retornos', 'classif', 'despesas', 'metas', 'indicacoes', 'metricas'];
+  var ABAS_GESTAO = ['gestao', 'dois', 'um', 'cobranca', 'pagos', 'retornos', 'classif', 'despesas', 'metas', 'indicacoes', 'metricas', 'imposto'];
   var abaInicialAplicada = false;
   function favAba() {
     try { var f = localStorage.getItem('gestaoFavAba') || ''; return ABAS_GESTAO.indexOf(f) >= 0 ? f : ''; } catch (e) { return ''; }
@@ -4113,6 +4128,14 @@ body.modal-aberto{overflow:hidden}
       });
     });
     return out + '</svg>';
+  }
+  /* 06/12/2026 (dono): imposto pessoal — soma do que entrou hoje na conta do Asaas (extrato) e 37% para o cofre */
+  async function abrirImposto() {
+    var e = $('imp-entrou'), a = $('imp-aplicar');
+    try {
+      var r = await chamar('imposto_dia');
+      e.textContent = brl(r.entrou); a.textContent = brl(r.aplicar);
+    } catch (err) { e.textContent = '—'; a.textContent = '—'; }
   }
   async function abrirMetricas(forcar) {
     var box = $('metricas-conteudo');
