@@ -668,6 +668,11 @@ body.modal-aberto{overflow:hidden}
 .imp-v{font-size:2.4rem;font-weight:800;margin-top:6px;color:#1B3A6B}
 .imp-ap{background:#ECFDF5;border-color:#86EFAC}
 .imp-ap .imp-v{color:#15803D}
+.imp-ok{margin-top:14px;width:100%;border:0;border-radius:12px;padding:14px;font-size:1.05rem;font-weight:800;background:#16A34A;color:#fff;cursor:pointer}
+.imp-ok:disabled{opacity:.6}
+.imp-hist{padding:4px 6px}
+.imp-hist .imp-l{margin-bottom:6px}
+.imp-li{display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid var(--border);font-size:.95rem;color:var(--text-2)}
 .g-chips.baixo .g-chip:not(.alerta){background:#EEF2FF;border-color:#C7D2FE;color:#1E3A8A}
 .g-saldo.azul .g-aviso{grid-column:1 / -1;font-size:.7rem;font-style:italic;opacity:.75;line-height:1.35;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.18)}
 @media(max-width:560px){
@@ -1057,7 +1062,9 @@ body.modal-aberto{overflow:hidden}
   <!-- 06/12/2026 (dono): imposto pessoal — só dois números: o que entrou hoje e quanto aplicar -->
   <div id="aba-imposto" hidden>
     <div class="imp-box"><div class="imp-l">Entrou hoje</div><div class="imp-v" id="imp-entrou">—</div></div>
-    <div class="imp-box imp-ap"><div class="imp-l">Aplicar</div><div class="imp-v" id="imp-aplicar">—</div></div>
+    <div class="imp-box imp-ap"><div class="imp-l">Aplicar</div><div class="imp-v" id="imp-aplicar">—</div>
+      <button type="button" class="imp-ok" id="imp-ok" hidden>✅ Já apliquei</button></div>
+    <div class="imp-hist" id="imp-hist"></div>
   </div>
 
   <div id="aba-indicacoes" hidden>
@@ -4130,13 +4137,25 @@ body.modal-aberto{overflow:hidden}
     return out + '</svg>';
   }
   /* 06/12/2026 (dono): imposto pessoal — soma do que entrou hoje na conta do Asaas (extrato) e 37% para o cofre */
+  /* 06/12/2026 (Publicação 290): botão de baixa (2 toques) e histórico curto; o total não aparece na tela (só o robô diz) */
   async function abrirImposto() {
-    var e = $('imp-entrou'), a = $('imp-aplicar');
+    var e = $('imp-entrou'), a = $('imp-aplicar'), b = $('imp-ok'), h = $('imp-hist');
+    b.hidden = true; b.disabled = false; b.dataset.arm = '';
     try {
       var r = await chamar('imposto_dia');
       e.textContent = brl(r.entrou); a.textContent = brl(r.aplicar);
+      if (r.aplicar > 0) { b.hidden = false; b.textContent = '✅ Já apliquei ' + brl(r.aplicar); }
+      var bx = r.baixas || [];
+      h.innerHTML = bx.length ? '<div class="imp-l">Baixas</div>' + bx.map(function (x) { return '<div class="imp-li"><span>' + String(x.dia || '').split('-').reverse().slice(0, 2).join('/') + '</span><b>' + brl(x.valor) + '</b></div>'; }).join('') : '';
     } catch (err) { e.textContent = '—'; a.textContent = '—'; }
   }
+  $('imp-ok').onclick = async function () {
+    var b = this;
+    if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Toque de novo para confirmar'; setTimeout(function () { if (b.dataset.arm) { b.dataset.arm = ''; abrirImposto(); } }, 5000); return; }
+    b.dataset.arm = ''; b.disabled = true; b.textContent = 'Registrando…';
+    try { await chamar('imposto_baixa'); } catch (err) { alert('Não consegui registrar agora. Tente de novo.'); }
+    abrirImposto();
+  };
   async function abrirMetricas(forcar) {
     var box = $('metricas-conteudo');
     if (!METRICAS || forcar) {
