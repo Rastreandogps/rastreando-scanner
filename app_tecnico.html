@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-09-v198-caixa-ao-vivo';
+const BUILD_VERSION = '2026-12-09-v199-caixa-ao-vivo-tecnico';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11686,7 +11686,7 @@ function _bagItensPos(lista) {
   });
 }
 async function _bagPosBuscar(itens) {
-  if (currentRole !== 'admin' || !itens.length) return {};
+  if (!itens.length) return {}; /* 09/12/2026 (v199, dono): o técnico também vê as caixas ao vivo */
   try { const r = await Promise.race([_chamarRemocoes({ acao: 'bag_pos', itens: itens }), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('demorou')); }, 15000); })]); return (r && r.pos) || {}; }
   catch (e) { console.warn('[mapa] posição da Caixa de Bagulho:', e && e.message); return {}; }
 }
