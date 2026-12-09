@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-05-v197-dias-sem-agendamento';
+const BUILD_VERSION = '2026-12-09-v198-caixa-ao-vivo';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11230,6 +11230,18 @@ function _pinIcon(cor, inicial, modo, ordemDia, tipo, nome, valor) {
       iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2], popupAnchor: [0, -(tam + 26 + _mzF)],
     });
   }
+  if (_t === 'caixa' || _t === 'caixa-viva') { // 09/12/2026 (v198, dono): OS da 📦 Caixa de Bagulho = caixinha (borda verde quando anda junto com o veículo)
+    const tam = ordemDia ? 40 : 36, _mzC = _temMoedaPino(valor) ? 24 : 0, viva = _t === 'caixa-viva';
+    const dentro = '<div style="display:flex;flex-direction:column;align-items:center;line-height:1;"><span style="font-size:' + (ordemDia ? 13 : 19) + 'px;">📦</span>' + (ordemDia ? '<span style="font-size:13px;font-weight:900;color:white;margin-top:-1px;">' + ordemDia + '</span>' : '') + '</div>';
+    const rot = nome ? '<div class="pin-rot" style="position:absolute;bottom:' + (tam + 4 + _mzC) + 'px;left:50%;transform:translateX(-50%);background:#78350f;color:white;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap;pointer-events:none;">' + (viva ? '📡 ' : '') + esc(nome) + '</div>' : '';
+    return L.divIcon({
+      className: '',
+      html: '<div style="position:relative;width:' + tam + 'px;height:' + tam + 'px;">' + rot + _moedaPinoHTML(valor, tam + 3) +
+        '<div style="width:' + tam + 'px;height:' + tam + 'px;border-radius:9px;background:#92400e;border:3px solid ' + (viva ? '#22c55e' : 'white') + ';box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">' + dentro + '</div>' +
+      '</div>',
+      iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2], popupAnchor: [0, -(tam + 26 + _mzC)],
+    });
+  }
   const ehManut = _t.includes('manut');
   const ehRetir = _t.includes('remo') || _t.includes('retir');
 
@@ -11652,10 +11664,11 @@ function _osVivasLigar() {
   if (!_osVivas.length) { _osVivasTimer = null; return; }
   _osVivasTimer = setInterval(async function () {
     if (document.hidden) return;
+    let _bagAgora = {}; { const _its = _osVivas.filter(function (v) { return v.bagItem; }).map(function (v) { return v.bagItem; }); if (_its.length) _bagAgora = await _bagPosBuscar(_its); } // 09/12/2026 (v198): uma chamada só para todas as caixas
     for (const v of _osVivas.slice()) {
       try {
         if (!v.mk || !v.map || !v.map.hasLayer(v.mk)) { _osVivas = _osVivas.filter(function (x) { return x !== v; }); continue; }
-        const p = await _posLinkVivo(v.end);
+        const p = v.bagItem ? _bagAgora[v.bagItem.id] : await _posLinkVivo(v.end);
         if (!p || !isFinite(p.lat)) continue;
         const k = p.lat + ',' + p.lng; if (k === v.ult) continue; // parado: não mexe
         v.ult = k; v.mk.setLatLng([p.lat, p.lng]);
@@ -11663,6 +11676,19 @@ function _osVivasLigar() {
     }
     if (!_osVivas.length) { clearInterval(_osVivasTimer); _osVivasTimer = null; }
   }, 15000);
+}
+/* 09/12/2026 (v198, dono): OS da 📦 Caixa de Bagulho no mapa do admin = caixinha que anda com o veículo quando ele está
+   na plataforma nova (servidor: remocoesAdmin 'bag_pos', só leitura). Sem posição = fica no endereço da OS. */
+function _bagItensPos(lista) {
+  return (lista || []).filter(function (o) { return o && o.bagulho; }).map(function (o) {
+    const txt = [o.obs, o.veiculo, o.endereco, o.descricao].join(' ');
+    return { id: String(o.id), cpf: ((/\[CPF:([^\]]+)\]/.exec(txt) || [])[1] || o.cpf || ''), imeis: Array.from(new Set(txt.match(/\b\d{15}\b/g) || [])) };
+  });
+}
+async function _bagPosBuscar(itens) {
+  if (currentRole !== 'admin' || !itens.length) return {};
+  try { const r = await Promise.race([_chamarRemocoes({ acao: 'bag_pos', itens: itens }), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('demorou')); }, 15000); })]); return (r && r.pos) || {}; }
+  catch (e) { console.warn('[mapa] posição da Caixa de Bagulho:', e && e.message); return {}; }
 }
 async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
   _osVivas = _osVivas.filter(function (v) { return v.map !== map; });
@@ -11702,19 +11728,22 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     }
   }
 
+  const _bagPos = await _bagPosBuscar(_bagItensPos(listaOS)); // 09/12/2026 (v198)
   for (let i = 0; i < total; i++) {
     const o    = listaOS[i];
     const pct  = Math.round(((i + 1) / total) * 100);
     if (labelEl)    labelEl.textContent    = 'Localizando ' + (i + 1) + ' de ' + total + '...';
     if (progressEl) progressEl.style.width = pct + '%';
 
-    if (!o.endereco || o.endereco.trim() === '') { _semLocal.push({ nome: (o.nome || '').split(' ')[0] || '?', motivo: _motivoSemLocal('') }); continue; }
+    const _bp = o.bagulho ? _bagPos[String(o.id)] : null; // 09/12/2026 (v198): caixa com veículo na plataforma nova
+    if (!(_bp && isFinite(_bp.lat)) && (!o.endereco || o.endereco.trim() === '')) { _semLocal.push({ nome: (o.nome || '').split(' ')[0] || '?', motivo: _motivoSemLocal('') }); continue; }
 
     // 2. Usar cache se disponível — não chama Nominatim (13/10/2026: centro de cidade guardado por engano é ignorado)
     let coord = cacheCoord[o.endereco] || null;
     if (coord && _coordSuspeita(coord)) coord = null;
     const _srv = geoSrv[o.endereco];
-    if (/compartilhar\.html\?c=/.test(o.endereco)) { // link ao vivo: sempre a posição de agora (nunca do cache)
+    if (_bp && isFinite(_bp.lat)) { coord = { lat: _bp.lat, lng: _bp.lng, nivel: 'exato', vivo: true, bag: _bp }; }
+    else if (/compartilhar\.html\?c=/.test(o.endereco)) { // link ao vivo: sempre a posição de agora (nunca do cache)
       let _srvL = _srv;
       if (!(_srvL && isFinite(_srvL.lat))) { const _pv = await _posLinkVivo(o.endereco); if (_pv) _srvL = _pv; } // 01/12/2026 (v190): técnico também
       if (_srvL && isFinite(_srvL.lat)) { coord = { lat: _srvL.lat, lng: _srvL.lng, nivel: 'exato', vivo: true }; }
@@ -11816,6 +11845,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
       veiculoHtml +
       // Endereço
       '<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📍 ' + esc(_endExibir) + '</div>' +
+      (o.bagulho ? '<div style="font-size:11px;font-weight:700;border-radius:8px;padding:4px 8px;margin-bottom:6px;' + (coord.bag ? 'color:#166534;background:#dcfce7;">📡 Posição ao vivo do veículo' + (coord.bag.nome ? ' (' + esc(coord.bag.nome) + ')' : '') + (coord.bag.online ? '' : ' · sem conexão agora, última posição') : 'color:#92400e;background:#fef3c7;">📦 Caixa de Bagulho · sem posição ao vivo (endereço da OS)') + '</div>' : '') +
       (_aprox ? '<div style="font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:8px;padding:4px 8px;margin-bottom:6px;">⚠ Localização aproximada (só o bairro foi encontrado). Confira o endereço na OS.</div>' : '') +
       // Observações — destaque com botão X
       (o.obs && o.obs.trim() ? '<div style="display:flex;align-items:flex-start;gap:8px;background:#fffbeb;border:2px solid #f59e0b;border-radius:10px;padding:6px 10px;margin-bottom:8px;">' +
@@ -11891,11 +11921,11 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
       _coordUsadas[_chave] = 0;
     }
 
-    const _tipoPino = _ehEntregaFlash(o) ? 'flash' : (o.tipo || ''); // 17/10/2026 (v156): entrega = pino verde com raio
+    const _tipoPino = o.bagulho ? (coord.bag ? 'caixa-viva' : 'caixa') : _ehEntregaFlash(o) ? 'flash' : (o.tipo || ''); /* 09/12/2026 (v198) */ // // 17/10/2026 (v156): entrega = pino verde com raio
     const _mk = L.marker([plotLat, plotLng], { icon: _pinIcon(cor, ini, modo, o.ordemDia || 0, _tipoPino, (o.nome || '').split(' ')[0], _valorNumOS(o)) })
       .addTo(map)
       .bindPopup(popup, { maxWidth: 260 });
-    if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng });
+    if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng, bagItem: coord.bag ? _bagItensPos([o])[0] : null });
     _marcadoresOS[o.id] = { marker: _mk, cor: cor, ini: ini, modo: modo, tipo: _tipoPino, nome: (o.nome || '').split(' ')[0], valor: _valorNumOS(o) }; // 13/10/2026: o roteirizador numera dentro da bolinha
 
     bounds.push([plotLat, plotLng]);
