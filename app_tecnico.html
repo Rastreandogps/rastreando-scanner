@@ -1774,7 +1774,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-09-v201-contrato-tecnico';
+const BUILD_VERSION = '2026-12-09-v202-texto-contrato';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -7972,9 +7972,12 @@ function _enviarContratoWhats(tel, nome) {
   if (tel.length < 10) { alert('Essa OS está sem WhatsApp válido.'); return; }
   const primeiro = String(nome || '').trim().split(/\s+/)[0] || '';
   const pNome = primeiro ? primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase() : '';
-  const msg = 'Opa' + (pNome ? ', ' + pNome : '') + ', tudo bem? Aqui é da Rastreando GPS.\n' +
-    'Para finalizar seu cadastro, preencha seus dados neste link:\n' + LINK_CONTRATO_CLICKSIGN + '\n' +
-    'Assim que enviar, o contrato chega aqui no seu WhatsApp para você assinar.';
+  const msg = 'Olá' + (pNome ? ', ' + pNome : '') + '! Tudo bem?\n\n' +
+    'Seu cadastro na Rastreando GPS está quase concluído. Faltam apenas duas etapas:\n\n' +
+    '1️⃣ Preencha seus dados:\n\n' + LINK_CONTRATO_CLICKSIGN + '\n\n' +
+    '2️⃣ Assine o contrato que vai chegar aqui no seu WhatsApp logo depois.\n\n' +
+    'Pronto! Simples, rápido e seguro. 🔒\n\n' +
+    'Equipe Rastreando GPS';
   window.open('https://wa.me/55' + tel + '?text=' + encodeURIComponent(msg), '_blank');
 }
 /* 09/12/2026 (dono): o TÉCNICO também manda o contrato (botão 📝 nas OS de instalação dele). */
