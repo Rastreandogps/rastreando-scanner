@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Retiradas</title>
+<meta name="theme-color" content="#b91c1c">
+<link rel="manifest" href="retiradas.webmanifest">
+<link rel="apple-touch-icon" href="retiradas-180.png">
+<link rel="icon" href="retiradas-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<!-- APLICATIVO DE RETIRADAS (10/12/2026, pedido do dono) — v1
+     Só as retiradas da Caixa de Bagulho, separado do APP Técnico. Mesmo login do APP Técnico.
+     Admin: vê tudo e distribui (aba Administração). Técnico: vê só as liberadas para ele e a moto dele.
+     Servidor: remocoesAdmin (ret_lista, ret_dist, ret_indo) — rastreamento-retiradas.js. -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f5f9;color:#0f172a}
+button{font:inherit;cursor:pointer}
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#7f1d1d,#b91c1c)}
+.lbox{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.lbox h1{margin:0 0 4px;font-size:1.4rem}.lbox p{margin:0 0 14px;color:#64748b;font-size:.9rem}
+.lbox select,.lbox input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:10px;font-size:1rem;margin-bottom:10px}
+.bt{width:100%;padding:13px;border:0;border-radius:10px;background:#b91c1c;color:#fff;font-weight:800;font-size:1rem}
+.bt:disabled{opacity:.6}.erro{color:#b91c1c;font-size:.88rem;min-height:1.2em;margin-top:8px}
+#app{display:none;height:100%;flex-direction:column}
+header{background:#b91c1c;color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
+header b{font-size:1.05rem}header small{opacity:.85;font-size:.78rem;display:block}
+header .sp{flex:1}header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:.8rem;font-weight:700}
+nav{display:flex;background:#fff;border-bottom:1px solid #e2e8f0}
+nav button{flex:1;padding:11px 4px;border:0;background:none;font-weight:700;color:#64748b;border-bottom:3px solid transparent;font-size:.9rem}
+nav button.on{color:#b91c1c;border-bottom-color:#b91c1c}
+main{flex:1;min-height:0;position:relative}
+.tela{position:absolute;inset:0;display:none;overflow:auto}.tela.on{display:block}
+#mapa{position:absolute;inset:0}
+.leg{position:absolute;left:8px;bottom:8px;z-index:500;background:rgba(255,255,255,.94);border-radius:10px;padding:6px 9px;font-size:.72rem;font-weight:700;color:#334155;box-shadow:0 2px 8px rgba(0,0,0,.2);line-height:1.6}
+.lista{padding:10px;display:grid;gap:10px;max-width:760px;margin:0 auto}
+.card{background:#fff;border-radius:14px;padding:12px;border:1.5px solid #e2e8f0}
+.card.enc{border-color:#cbd5e1;background:#f8fafc}
+.c1{display:flex;gap:10px;align-items:center}.c1 img{width:38px;height:38px;flex-shrink:0}
+.nm{font-weight:800}.sub{font-size:.82rem;color:#64748b;margin-top:2px}
+.st{display:inline-block;font-size:.75rem;font-weight:800;border-radius:999px;padding:2px 9px;margin-top:6px}
+.st.on{background:#dcfce7;color:#166534}.st.mov{background:#dbeafe;color:#1e40af}.st.off{background:#e2e8f0;color:#334155}.st.sem{background:#fef3c7;color:#92400e}
+.indo{font-size:.8rem;font-weight:800;color:#7c2d12;background:#ffedd5;border-radius:8px;padding:4px 8px;margin-top:6px;display:inline-block}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.acts a,.acts button{flex:1 1 auto;text-align:center;text-decoration:none;border:0;border-radius:9px;padding:9px 8px;font-size:.82rem;font-weight:800;background:#eef2ff;color:#1e3a8a}
+.acts .vou{background:#b91c1c;color:#fff}.acts .zap{background:#dcfce7;color:#166534}
+.vazio{text-align:center;color:#64748b;padding:40px 16px}
+.adm-top{position:sticky;top:0;background:#fff;z-index:5;border-bottom:1px solid #e2e8f0;padding:10px;display:grid;gap:8px}
+.adm-top .l{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.82rem}
+.chip{border:1.5px solid #cbd5e1;background:#fff;color:#334155;border-radius:999px;padding:5px 11px;font-size:.8rem;font-weight:800}
+.chip.on{background:#16a34a;border-color:#16a34a;color:#fff}.chip.tira{border-color:#fca5a5;color:#b91c1c}
+.adm-it{display:flex;gap:10px;align-items:flex-start}.adm-it input{width:20px;height:20px;margin-top:3px;accent-color:#b91c1c}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.pino{position:relative;width:46px;height:46px}
+.pino .anel{position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.9);border:3px solid #94a3b8;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.pino img{position:absolute;inset:5px;width:36px;height:36px}
+.pino.on .anel{border-color:#16a34a}.pino.mov .anel{border-color:#2563eb}.pino.sem .anel{border-color:#f59e0b;border-style:dashed}
+.pino.indo .anel{box-shadow:0 0 0 4px rgba(185,28,28,.45),0 2px 8px rgba(0,0,0,.35)}
+.rot{position:absolute;bottom:50px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;white-space:nowrap}
+.motorot{background:#7c3aed}
+.pop b{font-size:14px}.pop .sub{font-size:12px}.pop .acts a,.pop .acts button{font-size:12px;padding:7px 6px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;font-weight:700;z-index:9999;display:none;max-width:90%}
+</style>
+</head>
+<body>
+<div id="login"><div class="lbox">
+  <h1>📦 Retiradas</h1><p>Rastreando GPS · entre com o seu acesso do APP Técnico</p>
+  <select id="lg-user"><option value="">Quem é você?</option><option value="eberson">Eberson</option><option value="jonas">Jonas</option><option value="glauber">Glauber</option><option value="mateus">Mateus</option><option value="admin">Administrador</option></select>
+  <input type="password" id="lg-senha" placeholder="Senha" autocomplete="current-password">
+  <button class="bt" id="lg-entrar">Entrar</button><div class="erro" id="lg-erro"></div>
+</div></div>
+
+<div id="app">
+  <header><div><b>Retiradas</b><small id="hd-sub">…</small></div><span class="sp"></span><button id="hd-atualizar">↻ Atualizar</button><button id="hd-sair">Sair</button></header>
+  <nav><button data-t="mapa" class="on">🗺️ Mapa</button><button data-t="lista">📋 Lista</button><button data-t="adm" id="nav-adm" hidden>⚙️ Administração</button></nav>
+  <main>
+    <div class="tela on" id="t-mapa"><div id="mapa"></div><div class="leg">🟢 online · 🔵 andando · ⚫ sem conexão · 🟠 endereço da OS</div></div>
+    <div class="tela" id="t-lista"><div class="lista" id="lista"></div></div>
+    <div class="tela" id="t-adm">
+      <div class="adm-top">
+        <div class="l"><button class="chip" id="adm-todas">Marcar todas</button><button class="chip" id="adm-nenhuma">Desmarcar</button><span id="adm-n" style="color:#64748b;font-weight:700"></span></div>
+        <div class="l"><b>Liberar marcadas para:</b><span id="adm-lib"></span></div>
+        <div class="l"><b>Tirar marcadas de:</b><span id="adm-tir"></span></div>
+      </div>
+      <div class="lista" id="adm-lista"></div>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+const VERSAO = '2026-12-10-v1';
+const URL_SRV = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/remocoesAdmin';
+const ICV = 'https://gps.rastreandogpsbr.com.br/icv/';
+const TECNICOS = ['Eberson', 'Jonas', 'Glauber', 'Mateus'];
+const IC_REAL = { carro:['branco','preto','prata','vermelho','azul'], compacto:['branco','preto','prata','vermelho','azul'], suv:['branco','preto','prata','vermelho','azul'], picape:['branco','preto','prata','vermelho','azul'],
+  moto:['preto','vermelho','azul','branco'], motoesp:['preto','vermelho','azul','branco'], motobau:['preto','vermelho','azul','branco'], naked:['preto','vermelho'], trail:['prata','azul'], bigtrail:['branco','prata'], scooter:['branco','preto'], scooteradv:['preto','verde'],
+  van:['branco','amarelo','vermelho','azul','preto'], onibus:['branco','azul','vermelho'], caminhao:['branco'], guincho:['branco'], carreta:['branco'], munck:['branco'] };
+const IC_NOMES = { verde:'#4d5b3a', branco:'#f8fafc', prata:'#cbd5e1', preto:'#1f2937', vermelho:'#dc2626', azul:'#2563eb', amarelo:'#facc15' };
+firebase.initializeApp({
+  apiKey: "AIzaSyCnWCqWOBgk5D4d3KmDM-XiIxEoMojRyd8",
+  authDomain: "rastreando-gps.firebaseapp.com",
+  projectId: "rastreando-gps",
+  storageBucket: "rastreando-gps.firebasestorage.app",
+  messagingSenderId: "481162335739",
+  appId: "1:481162335739:web:fe3d91aaa33749a9f3e75e"
+});
+const auth = firebase.auth();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+let D = null, mapa = null, marc = {}, marcMotos = {}, timer = null, buscando = false, sel = new Set(), enquadrou = false;
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.style.display = 'none'; }, 3200); }
+async function srv(dados) {
+  const u = auth.currentUser; if (!u) throw new Error('Entre de novo.');
+  const r = await fetch(URL_SRV, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: Object.assign({ token: await u.getIdToken() }, dados) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error((j.error && j.error.message) || 'Não consegui falar com o servidor.');
+  return j.result;
+}
+/* ---------- login ---------- */
+$('lg-entrar').onclick = async () => {
+  const u = $('lg-user').value, s = $('lg-senha').value, b = $('lg-entrar');
+  if (!u || !s) { $('lg-erro').textContent = 'Escolha o nome e digite a senha.'; return; }
+  b.disabled = true; $('lg-erro').textContent = '';
+  try { await auth.signInWithEmailAndPassword(u + '@rastreandogpsbr.com.br', s); $('lg-senha').value = ''; }
+  catch (e) { $('lg-erro').textContent = 'Nome ou senha não conferem.'; }
+  b.disabled = false;
+};
+$('lg-senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lg-entrar').click(); });
+$('hd-sair').onclick = () => auth.signOut();
+auth.onAuthStateChanged((u) => {
+  $('login').style.display = u ? 'none' : 'flex'; $('app').style.display = u ? 'flex' : 'none';
+  if (timer) { clearInterval(timer); timer = null; }
+  if (!u) { D = null; return; }
+  iniciarMapa(); buscar(true);
+  timer = setInterval(() => { if (!document.hidden) buscar(); }, 20000);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && auth.currentUser) buscar(); });
+$('hd-atualizar').onclick = () => buscar(true);
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+  ['mapa', 'lista', 'adm'].forEach((t) => $('t-' + t).classList.toggle('on', t === b.dataset.t));
+  if (b.dataset.t === 'mapa' && mapa) setTimeout(() => mapa.invalidateSize(), 60);
+}; });
+
+/* ---------- dados ---------- */
+async function buscar(avisar) {
+  if (buscando) return; buscando = true;
+  try {
+    D = await srv({ acao: 'ret_lista' });
+    $('nav-adm').hidden = !D.admin;
+    const n = D.itens.length, on = D.itens.filter((i) => melhor(i).tipo !== 'sem' && melhor(i).online).length;
+    $('hd-sub').textContent = (D.admin ? 'Administrador' : D.tecnico) + ' · ' + n + ' retirada' + (n === 1 ? '' : 's') + ' · ' + on + ' online';
+    desenharMapa(); desenharLista(); if (D.admin) desenharAdm();
+  } catch (e) { if (avisar) toast(e.message); }
+  finally { buscando = false; }
+}
+/* posição que vale para o item: veículo com posição mais recente; senão o endereço da OS */
+function melhor(it) {
+  const vs = (it.veics || []).filter((v) => v.pos).sort((a, b) => (b.pos.quando || 0) - (a.pos.quando || 0));
+  if (vs.length) { const v = vs[0]; return { tipo: 'veic', lat: v.pos.lat, lng: v.pos.lng, online: v.online, vel: v.pos.vel || 0, quando: v.pos.quando, curso: v.pos.curso || 0, icone: v.icone, cor: v.cor, nome: v.nome }; }
+  if (it.end) return { tipo: 'end', lat: it.end.lat, lng: it.end.lng, aprox: it.end.aprox, icone: (it.veics[0] && it.veics[0].icone) || it.tipo, cor: '' };
+  return { tipo: 'sem', icone: (it.veics[0] && it.veics[0].icone) || it.tipo, cor: '' };
+}
+function quando(ms) { if (!ms) return ''; const d = new Date(ms), h = new Date(), p = (n) => String(n).padStart(2, '0'); const hr = p(d.getHours()) + ':' + p(d.getMinutes()); return d.toDateString() === h.toDateString() ? hr : p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + hr; }
+function status(m) {
+  if (m.tipo === 'veic') { if (m.online) return m.vel >= 5 ? { c: 'mov', t: '🔵 andando · ' + m.vel + ' km/h' } : { c: 'on', t: '🟢 parado · ' + quando(m.quando) }; return { c: 'off', t: '⚫ sem conexão · última ' + (quando(m.quando) || '?') }; }
+  if (m.tipo === 'end') return { c: 'sem', t: '🟠 sem sinal · endereço da OS' + (m.aprox ? ' (aproximado)' : '') };
+  return { c: 'sem', t: '⚪ sem sinal e sem endereço' };
+}
+function hexRgb(h) { h = String(h || '').replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) || 0); }
+function iconeUrl(tipo, cor) {
+  if (!IC_REAL[tipo]) tipo = 'carro';
+  const l = IC_REAL[tipo]; let n = l[0];
+  if (/^#[0-9a-f]{6}$/i.test(cor || '')) { const c = hexRgb(cor); let d = 1e9; l.forEach((x) => { const y = hexRgb(IC_NOMES[x]); const e = (y[0]-c[0])**2 + (y[1]-c[1])**2 + (y[2]-c[2])**2; if (e < d) { d = e; n = x; } }); }
+  return ICV + tipo + '-' + n + '.webp';
+}
+const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '?';
+const tel = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+function acoes(it, m) {
+  const t = tel(it.telefone), eu = D.admin ? 'Mateus' : D.tecnico, souEu = it.indo && it.indo.tecnico === eu;
+  return '<div class="acts">' +
+    (m.tipo !== 'sem' ? '<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + m.lat + ',' + m.lng + '">🧭 Rota</a>' : '') +
+    (t.length >= 10 ? '<a class="zap" target="_blank" rel="noopener" href="https://wa.me/55' + t + '">WhatsApp</a><a href="tel:+55' + t + '">📞 Ligar</a>' : '') +
+    '<button class="' + (souEu ? '' : 'vou') + '" onclick="vou(\'' + esc(it.id) + '\',' + (souEu ? 'false' : 'true') + ')">' + (souEu ? 'Desistir' : '🙋 Vou nessa') + '</button></div>';
+}
+function corpo(it, m, pop) {
+  const s = status(m);
+  return '<div class="' + (pop ? 'pop' : '') + '"><div class="c1"><img src="' + iconeUrl(m.icone, m.cor) + '" alt=""><div><div class="nm">' + esc(it.nome) + '</div><div class="sub">' + esc(it.veiculo || (m.nome || '')) + '</div></div></div>' +
+    '<span class="st ' + s.c + '">' + s.t + '</span>' + (it.encerrado ? ' <span class="st off">encerrado</span>' : '') +
+    (it.endereco ? '<div class="sub">📍 ' + esc(it.endereco) + '</div>' : '') +
+    (it.indo ? '<div><span class="indo">🙋 ' + esc(it.indo.tecnico) + ' está indo</span></div>' : '') + acoes(it, m) + '</div>';
+}
+window.vou = async (id, on) => { try { await srv({ acao: 'ret_indo', id: id, on: on }); toast(on ? 'Marcado: você está indo.' : 'Desmarcado.'); buscando = false; await buscar(true); } catch (e) { toast(e.message); } };
+
+/* ---------- mapa ---------- */
+function iniciarMapa() {
+  if (mapa) return;
+  mapa = L.map('mapa', { zoomControl: true }).setView([-22.78, -43.31], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+  setTimeout(() => mapa.invalidateSize(), 300);
+}
+function pino(it, m) {
+  const s = status(m), girar = m.tipo === 'veic' && m.vel >= 5 ? m.curso : 0;
+  const rot = primeiro(it.nome) + ' · ' + (m.tipo === 'veic' ? (m.online ? (m.vel >= 5 ? m.vel + ' km/h' : 'parado ' + quando(m.quando)) : '⚫ ' + quando(m.quando)) : 'sem sinal');
+  return L.divIcon({ className: '', iconSize: [46, 46], iconAnchor: [23, 23], popupAnchor: [0, -24],
+    html: '<div class="pino ' + s.c + (it.indo ? ' indo' : '') + '"><div class="rot">' + esc(rot) + '</div><div class="anel"></div><img src="' + iconeUrl(m.icone, m.cor) + '" style="transform:rotate(' + girar + 'deg)" alt=""></div>' });
+}
+function desenharMapa() {
+  if (!mapa || !D) return;
+  const vistos = {}, pts = [];
+  D.itens.forEach((it) => {
+    const m = melhor(it); if (m.tipo === 'sem') return;
+    vistos[it.id] = 1; pts.push([m.lat, m.lng]);
+    let mk = marc[it.id];
+    if (!mk) { mk = L.marker([m.lat, m.lng], { icon: pino(it, m) }).addTo(mapa); mk.bindPopup('', { maxWidth: 290, minWidth: 230 }); marc[it.id] = mk; }
+    else { mk.setLatLng([m.lat, m.lng]); mk.setIcon(pino(it, m)); }
+    mk.setPopupContent(corpo(it, m, true));
+  });
+  Object.keys(marc).forEach((k) => { if (!vistos[k]) { marc[k].remove(); delete marc[k]; } });
+  const vm = {};
+  (D.motos || []).forEach((mo) => {
+    vm[mo.tecnico] = 1; pts.push([mo.lat, mo.lng]);
+    const ic = L.divIcon({ className: '', iconSize: [46, 46], iconAnchor: [23, 23], html: '<div class="pino ' + (mo.online ? (mo.vel >= 5 ? 'mov' : 'on') : 'off') + '"><div class="rot motorot">🏍 ' + esc(mo.tecnico) + (mo.vel >= 5 ? ' · ' + mo.vel + ' km/h' : '') + '</div><div class="anel" style="border-color:#7c3aed"></div><img src="' + iconeUrl(mo.icone, '') + '" alt=""></div>' });
+    if (!marcMotos[mo.tecnico]) marcMotos[mo.tecnico] = L.marker([mo.lat, mo.lng], { icon: ic, zIndexOffset: 800 }).addTo(mapa); else { marcMotos[mo.tecnico].setLatLng([mo.lat, mo.lng]); marcMotos[mo.tecnico].setIcon(ic); }
+  });
+  Object.keys(marcMotos).forEach((k) => { if (!vm[k]) { marcMotos[k].remove(); delete marcMotos[k]; } });
+  if (!enquadrou && pts.length) { enquadrou = true; mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 14 }); }
+}
+/* ---------- lista ---------- */
+function dist(a, b) { const R = 6371, r = Math.PI / 180, dl = (b[0]-a[0])*r, dn = (b[1]-a[1])*r, x = Math.sin(dl/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function minhaMoto() { const eu = D.admin ? 'Mateus' : D.tecnico; return (D.motos || []).find((m) => m.tecnico === eu) || null; }
+function desenharLista() {
+  const mm = minhaMoto();
+  const arr = D.itens.map((it) => { const m = melhor(it); return { it, m, km: mm && m.tipo !== 'sem' ? dist([mm.lat, mm.lng], [m.lat, m.lng]) : null }; })
+    .sort((a, b) => (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km));
+  $('lista').innerHTML = arr.length ? arr.map((x) => '<div class="card' + (x.it.encerrado ? ' enc' : '') + '">' + corpo(x.it, x.m) + (x.km != null ? '<div class="sub" style="margin-top:6px">📏 ' + x.km.toFixed(1).replace('.', ',') + ' km da sua moto (linha reta)</div>' : '') + '</div>').join('')
+    : '<div class="vazio">' + (D.admin ? 'Nenhuma retirada na Caixa de Bagulho.' : 'Nenhuma retirada liberada para você agora.') + '</div>';
+}
+/* ---------- administração ---------- */
+function desenharAdm() {
+  const ids = new Set(D.itens.map((i) => i.id)); sel.forEach((i) => { if (!ids.has(i)) sel.delete(i); });
+  $('adm-n').textContent = sel.size + ' de ' + D.itens.length + ' marcadas';
+  const bts = (pre, cls) => TECNICOS.map((t) => '<button class="chip ' + cls + '" data-a="' + pre + '" data-t="' + t + '">' + t + '</button>').join(' ') + ' <button class="chip ' + cls + '" data-a="' + pre + '" data-t="*">Todos</button>';
+  $('adm-lib').innerHTML = bts('lib', ''); $('adm-tir').innerHTML = bts('tir', 'tira');
+  $('adm-lista').innerHTML = D.itens.map((it) => { const m = melhor(it), s = status(m), todos = it.tecnicos.includes('*');
+    return '<div class="card' + (it.encerrado ? ' enc' : '') + '"><div class="adm-it"><input type="checkbox" data-id="' + esc(it.id) + '"' + (sel.has(it.id) ? ' checked' : '') + '><div style="flex:1;min-width:0"><div class="c1"><img src="' + iconeUrl(m.icone, m.cor) + '" alt=""><div><div class="nm">' + esc(it.nome) + '</div><div class="sub">' + esc(it.veiculo) + '</div></div></div>' +
+      '<span class="st ' + s.c + '">' + s.t + '</span>' + (it.encerrado ? ' <span class="st off">encerrado</span>' : '') + (it.indo ? ' <span class="indo">🙋 ' + esc(it.indo.tecnico) + '</span>' : '') +
+      '<div class="chips">' + TECNICOS.map((t) => '<button class="chip' + (todos || it.tecnicos.includes(t) ? ' on' : '') + '" data-um="' + esc(it.id) + '" data-t="' + t + '">' + t + '</button>').join('') + '<button class="chip' + (todos ? ' on' : '') + '" data-um="' + esc(it.id) + '" data-t="*">Todos</button></div></div></div></div>'; }).join('') || '<div class="vazio">Nenhuma retirada na Caixa de Bagulho.</div>';
+}
+async function distribuir(ids, tec, on) { try { await srv({ acao: 'ret_dist', ids: ids, tecnico: tec, on: on }); toast((on ? 'Liberado para ' : 'Tirado de ') + (tec === '*' ? 'todos' : tec) + ' · ' + ids.length); buscando = false; await buscar(true); } catch (e) { toast(e.message); } }
+$('t-adm').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'adm-todas') { D.itens.forEach((i) => sel.add(i.id)); desenharAdm(); return; }
+  if (b.id === 'adm-nenhuma') { sel.clear(); desenharAdm(); return; }
+  if (b.dataset.a) { if (!sel.size) { toast('Marque as retiradas primeiro.'); return; } distribuir(Array.from(sel), b.dataset.t, b.dataset.a === 'lib'); return; }
+  if (b.dataset.um) { const it = D.itens.find((i) => i.id === b.dataset.um); if (!it) return; const t = b.dataset.t, todos = it.tecnicos.includes('*');
+    if (t === '*') distribuir([it.id], '*', !todos);
+    else if (todos) toast('Está liberada para todos. Toque em "Todos" para tirar e depois escolha os nomes.');
+    else distribuir([it.id], t, !it.tecnicos.includes(t)); }
+});
+$('t-adm').addEventListener('change', (ev) => { const c = ev.target; if (c.dataset && c.dataset.id) { if (c.checked) sel.add(c.dataset.id); else sel.delete(c.dataset.id); $('adm-n').textContent = sel.size + ' de ' + D.itens.length + ' marcadas'; } });
+</script>
+</body>
+</html>
