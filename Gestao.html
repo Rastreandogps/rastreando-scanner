@@ -673,6 +673,21 @@ body.modal-aberto{overflow:hidden}
 .imp-hist{padding:4px 6px}
 .imp-hist .imp-l{margin-bottom:6px}
 .imp-li{display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid var(--border);font-size:.95rem;color:var(--text-2)}
+.cof-box{text-align:left;border-color:#FCA5A5;background:#FFF7F7}
+.cof-tit{font-size:1.05rem;font-weight:800;color:#991B1B}
+.cof-tot{font-size:.9rem;color:#7F1D1D;margin-top:4px}
+.cof-it{background:#fff;border:1px solid #FECACA;border-radius:12px;padding:12px;margin-top:10px}
+.cof-it.pago{opacity:.6;border-color:var(--border)}
+.cof-deve{font-size:1.7rem;font-weight:800;color:#B91C1C;margin:2px 0}
+.cof-sub{font-size:.85rem;color:var(--text-3)}
+.cof-bts{display:flex;gap:8px;margin-top:10px}
+.cof-bts button{flex:1;border:0;border-radius:10px;padding:11px 8px;font-weight:800;cursor:pointer;font-size:.92rem}
+.cof-tudo{background:#16A34A;color:#fff}.cof-parte{background:#E0E7FF;color:#1E3A8A}
+.cof-apg{background:none;border:0;color:#9CA3AF;font-size:.8rem;margin-top:6px;cursor:pointer;padding:0;text-decoration:underline}
+.cof-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.cof-form input{border:2px solid var(--border);border-radius:10px;padding:11px;font-size:1rem;width:100%;box-sizing:border-box}
+.cof-reg{grid-column:1 / -1;margin-top:0;background:#B91C1C}
+.cof-taxa{font-size:.75rem;color:var(--text-3);margin-top:10px;line-height:1.4}
 .g-chips.baixo .g-chip:not(.alerta){background:#EEF2FF;border-color:#C7D2FE;color:#1E3A8A}
 .g-saldo.azul .g-aviso{grid-column:1 / -1;font-size:.7rem;font-style:italic;opacity:.75;line-height:1.35;margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.18)}
 @media(max-width:560px){
@@ -1065,6 +1080,18 @@ body.modal-aberto{overflow:hidden}
     <div class="imp-box imp-ap"><div class="imp-l">Aplicar</div><div class="imp-v" id="imp-aplicar">—</div>
       <button type="button" class="imp-ok" id="imp-ok" hidden>✅ Já apliquei</button></div>
     <div class="imp-hist" id="imp-hist"></div>
+    <!-- 09/12/2026 (dono, Publicação 299): saque do cofre vira dívida comigo mesmo, com os juros do cartão do Asaas -->
+    <div class="imp-box cof-box">
+      <div class="cof-tit">💸 Saques do cofre</div>
+      <div class="cof-tot" id="cof-tot"></div>
+      <div id="cof-lista"></div>
+      <div class="cof-form">
+        <input type="text" inputmode="decimal" id="cof-valor" placeholder="Quanto saquei (R$)">
+        <input type="date" id="cof-dia">
+        <button type="button" class="imp-ok cof-reg" id="cof-reg">Registrar saque</button>
+      </div>
+      <div class="cof-taxa" id="cof-taxa"></div>
+    </div>
   </div>
 
   <div id="aba-indicacoes" hidden>
@@ -4148,7 +4175,48 @@ body.modal-aberto{overflow:hidden}
       var bx = r.baixas || [];
       h.innerHTML = bx.length ? '<div class="imp-l">Baixas</div>' + bx.map(function (x) { return '<div class="imp-li"><span>' + String(x.dia || '').split('-').reverse().slice(0, 2).join('/') + '</span><b>' + brl(x.valor) + '</b></div>'; }).join('') : '';
     } catch (err) { e.textContent = '—'; a.textContent = '—'; }
+    cofAbrir();
   }
+  /* 09/12/2026 (dono, Publicação 299): saques do cofre com juros (rotativo do cartão do Asaas) — enquanto não pagar, cresce todo dia */
+  function diaBr(d) { return String(d || '').split('-').reverse().slice(0, 2).join('/'); }
+  function hojeIso() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()); }
+  function cofDesenhar(r) {
+    var it = r.itens || [], ab = it.filter(function (x) { return !x.quitado; });
+    $('cof-tot').innerHTML = ab.length ? 'Devo ao cofre hoje: <b>' + brl(r.totalDeve) + '</b> · cresce ' + brl(r.jurosDia) + ' por dia' : 'Nenhum saque em aberto.';
+    $('cof-lista').innerHTML = it.map(function (x) {
+      if (x.quitado) return '<div class="cof-it pago"><div class="cof-sub">Saquei ' + brl(x.valor) + ' em ' + diaBr(x.dia) + ' · <b>pago em ' + diaBr(x.quitadoDia) + '</b> (' + brl(x.pagamentos.reduce(function (t, p) { return t + p.valor; }, 0)) + ')</div></div>';
+      return '<div class="cof-it"><div class="cof-sub">Saquei ' + brl(x.valor) + ' em ' + diaBr(x.dia) + (x.pago ? ' · já paguei ' + brl(x.pago) : '') + '</div>' +
+        '<div class="cof-deve">' + brl(x.deve) + '</div>' +
+        '<div class="cof-sub">Juros até hoje ' + brl(x.juros) + ' · +' + brl(x.jurosDia) + ' amanhã</div>' +
+        '<div class="cof-bts"><button type="button" class="cof-tudo" data-id="' + x.id + '" data-v="' + x.deve + '">✅ Paguei tudo</button><button type="button" class="cof-parte" data-id="' + x.id + '">Paguei uma parte</button></div>' +
+        (x.pago ? '' : '<button type="button" class="cof-apg" data-id="' + x.id + '">lancei errado, apagar</button>') + '</div>';
+    }).join('');
+    var t = r.taxas || {};
+    $('cof-taxa').textContent = 'Juros do cartão do Asaas: rotativo ' + String(t.mes || 14.49).replace('.', ',') + '% ao mês (' + String(t.dia || 0.45).replace('.', ',') + '% ao dia, composto) + IOF 0,0041% ao dia + IOF 0,38% no dia do saque.';
+  }
+  async function cofAbrir() {
+    if (!$('cof-dia').value) $('cof-dia').value = hojeIso();
+    try { cofDesenhar(await chamar('cofre_saques')); } catch (err) { $('cof-tot').textContent = 'Não consegui carregar os saques.'; }
+  }
+  function cofNum(t) { t = String(t || '').replace(/[^\d,.]/g, ''); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); return Number(t); }
+  $('cof-reg').onclick = async function () {
+    var v = cofNum($('cof-valor').value), b = this;
+    if (!(v > 0)) { alert('Digite quanto você sacou.'); return; }
+    if (!confirm('Registrar saque de ' + brl(v) + ' em ' + diaBr($('cof-dia').value) + '?')) return;
+    b.disabled = true;
+    try { cofDesenhar(await chamar('cofre_saque', { valor: v, dia: $('cof-dia').value })); $('cof-valor').value = ''; } catch (err) { alert((err && err.message) || 'Não consegui registrar.'); }
+    b.disabled = false;
+  };
+  $('cof-lista').onclick = async function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    var id = b.dataset.id, dados = { id: id }, acao = 'cofre_pagar';
+    if (b.classList.contains('cof-tudo')) { if (!confirm('Marcar como pago? Você devolveu ' + brl(Number(b.dataset.v)) + ' ao cofre.')) return; }
+    else if (b.classList.contains('cof-parte')) { var v = cofNum(prompt('Quanto você devolveu ao cofre? (R$)') || ''); if (!(v > 0)) return; dados.valor = v; }
+    else if (b.classList.contains('cof-apg')) { if (!confirm('Apagar esse saque (lançado errado)?')) return; acao = 'cofre_apagar'; }
+    else return;
+    b.disabled = true;
+    try { cofDesenhar(await chamar(acao, dados)); } catch (err) { alert((err && err.message) || 'Não deu agora.'); b.disabled = false; }
+  };
   $('imp-ok').onclick = async function () {
     var b = this;
     if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Toque de novo para confirmar'; setTimeout(function () { if (b.dataset.arm) { b.dataset.arm = ''; abrirImposto(); } }, 5000); return; }
