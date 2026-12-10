@@ -19,7 +19,7 @@ button{font:inherit;cursor:pointer}
 #login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#7f1d1d,#b91c1c)}
 .lbox{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 .lbox h1{margin:0 0 4px;font-size:1.4rem}.lbox p{margin:0 0 14px;color:#64748b;font-size:.9rem}
-.lbox select,.lbox input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:10px;font-size:1rem;margin-bottom:10px}
+.lbox input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:10px;font-size:1rem;margin-bottom:10px}
 .bt{width:100%;padding:13px;border:0;border-radius:10px;background:#b91c1c;color:#fff;font-weight:800;font-size:1rem}
 .bt:disabled{opacity:.6}.erro{color:#b91c1c;font-size:.88rem;min-height:1.2em;margin-top:8px}
 #app{display:none;height:100%;flex-direction:column}
@@ -31,7 +31,7 @@ nav button{flex:1;padding:11px 4px;border:0;background:none;font-weight:700;colo
 nav button.on{color:#b91c1c;border-bottom-color:#b91c1c}
 main{flex:1;min-height:0;position:relative}
 .tela{position:absolute;inset:0;display:none;overflow:auto}.tela.on{display:block}
-#mapa{position:absolute;inset:0}
+#mapa{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%}
 .leg{position:absolute;left:8px;bottom:8px;z-index:500;background:rgba(255,255,255,.94);border-radius:10px;padding:6px 9px;font-size:.72rem;font-weight:700;color:#334155;box-shadow:0 2px 8px rgba(0,0,0,.2);line-height:1.6}
 .lista{padding:10px;display:grid;gap:10px;max-width:760px;margin:0 auto}
 .card{background:#fff;border-radius:14px;padding:12px;border:1.5px solid #e2e8f0}
@@ -68,13 +68,14 @@ main{flex:1;min-height:0;position:relative}
 <body>
 <div id="login"><div class="lbox">
   <h1>📦 Retiradas</h1><p>Rastreando GPS · entre com o seu acesso do APP Técnico</p>
-  <select id="lg-user"><option value="">Quem é você?</option><option value="eberson">Eberson</option><option value="jonas">Jonas</option><option value="glauber">Glauber</option><option value="mateus">Mateus</option><option value="admin">Administrador</option></select>
+  <input type="text" id="lg-user" placeholder="Seu nome (login)" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
   <input type="password" id="lg-senha" placeholder="Senha" autocomplete="current-password">
   <button class="bt" id="lg-entrar">Entrar</button><div class="erro" id="lg-erro"></div>
+  <button class="bt inst" data-inst style="background:#0f172a;margin-top:6px">⬇️ Instalar o aplicativo</button>
 </div></div>
 
 <div id="app">
-  <header><div><b>Retiradas</b><small id="hd-sub">…</small></div><span class="sp"></span><button id="hd-atualizar">↻ Atualizar</button><button id="hd-sair">Sair</button></header>
+  <header><div><b>Retiradas</b><small id="hd-sub">…</small></div><span class="sp"></span><button data-inst class="inst">⬇️ Instalar</button><button id="hd-atualizar">↻ Atualizar</button><button id="hd-sair">Sair</button></header>
   <nav><button data-t="mapa" class="on">🗺️ Mapa</button><button data-t="lista">📋 Lista</button><button data-t="adm" id="nav-adm" hidden>⚙️ Administração</button></nav>
   <main>
     <div class="tela on" id="t-mapa"><div id="mapa"></div><div class="leg">🟢 online · 🔵 andando · ⚫ sem conexão · 🟠 endereço da OS · ⭕ roxo = técnico</div></div>
@@ -96,7 +97,7 @@ main{flex:1;min-height:0;position:relative}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 'use strict';
-const VERSAO = '2026-12-10-v2';
+const VERSAO = '2026-12-10-v3';
 const URL_SRV = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/remocoesAdmin';
 const ICV = 'https://gps.rastreandogpsbr.com.br/icv/';
 const TECNICOS = ['Eberson', 'Jonas', 'Glauber', 'Mateus'];
@@ -125,10 +126,25 @@ async function srv(dados) {
   if (!r.ok || j.error) throw new Error((j.error && j.error.message) || 'Não consegui falar com o servidor.');
   return j.result;
 }
+/* ---------- instalar (v3, dono): botão próprio, porque às vezes o Chrome não mostra a opção ---------- */
+let instEv = null;
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+function instPintar() { document.querySelectorAll('[data-inst]').forEach((b) => { b.style.display = instalado() ? 'none' : ''; }); }
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instEv = e; instPintar(); });
+window.addEventListener('appinstalled', () => { instEv = null; toast('Aplicativo instalado ✅'); document.querySelectorAll('[data-inst]').forEach((b) => { b.style.display = 'none'; }); });
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-inst]'); if (!b) return;
+  if (instEv) { instEv.prompt(); try { await instEv.userChoice; } catch (e) {} instEv = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios ? 'No iPhone: toque no botão Compartilhar (quadrado com a seta) e depois em "Adicionar à Tela de Início".' : 'Abra este link no Chrome, toque nos 3 pontinhos (⋮) lá em cima e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".');
+});
+instPintar();
 /* ---------- login ---------- */
 $('lg-entrar').onclick = async () => {
-  const u = $('lg-user').value, s = $('lg-senha').value, b = $('lg-entrar');
-  if (!u || !s) { $('lg-erro').textContent = 'Escolha o nome e digite a senha.'; return; }
+  let u = $('lg-user').value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/@.*$/, '').replace(/[^a-z]/g, ''); // v3 (dono): o técnico digita o nome dele
+  if (u === 'administrador' || u === 'adm') u = 'admin';
+  const s = $('lg-senha').value, b = $('lg-entrar');
+  if (!u || !s) { $('lg-erro').textContent = 'Digite o seu nome e a senha.'; return; }
   b.disabled = true; $('lg-erro').textContent = '';
   try { await auth.signInWithEmailAndPassword(u + '@rastreandogpsbr.com.br', s); $('lg-senha').value = ''; }
   catch (e) { $('lg-erro').textContent = 'Nome ou senha não conferem.'; }
@@ -218,8 +234,10 @@ function iniciarMapa() {
   mapa = L.map('mapa', { zoomControl: true }).setView([-22.78, -43.31], 11);
   const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
   setTimeout(() => mapa.invalidateSize(), 300);
+  try { new ResizeObserver(() => { try { mapa.invalidateSize(); } catch (e) {} }).observe($('mapa')); } catch (e) {} // v3: qualquer mudança de tamanho recalcula o mapa
   /* 10/12/2026 (dono, v2): Google Maps (mesma chave e mesmo jeito do APP Técnico); se o Google não entrar, fica o mapa gratuito */
-  gmCarregar().then(() => { const g = L.gridLayer.googleMutant({ type: 'roadmap', maxZoom: 20 }); g.addTo(mapa); g.bringToBack(); setTimeout(() => { try { mapa.removeLayer(osm); } catch (e) {} }, 1500); })
+  gmCarregar().then(() => { const g = L.gridLayer.googleMutant({ type: 'roadmap', maxZoom: 20 }); g.addTo(mapa); g.bringToBack(); [200, 1000, 2500].forEach((ms) => setTimeout(() => { try { mapa.invalidateSize(); } catch (e) {} }, ms)); // v3: no celular o Google ficava cinza até recalcular o tamanho
+      setTimeout(() => { try { mapa.removeLayer(osm); } catch (e) {} }, 3000); })
     .catch((e) => console.warn('[mapa] Google não entrou, fica o gratuito:', e && e.message));
 }
 function pino(it, m) {
@@ -249,6 +267,8 @@ function desenharMapa() {
   Object.keys(marcMotos).forEach((k) => { if (!vm[k]) { marcMotos[k].remove(); delete marcMotos[k]; } });
   if (!enquadrou && pts.length) { enquadrou = true; mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 14 }); }
 }
+window.addEventListener('resize', () => { if (mapa) mapa.invalidateSize(); });
+window.addEventListener('orientationchange', () => { if (mapa) setTimeout(() => mapa.invalidateSize(), 300); });
 /* ---------- lista ---------- */
 function dist(a, b) { const R = 6371, r = Math.PI / 180, dl = (b[0]-a[0])*r, dn = (b[1]-a[1])*r, x = Math.sin(dl/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2; return 2 * R * Math.asin(Math.sqrt(x)); }
 function minhaMoto() { const eu = D.admin ? 'Mateus' : D.tecnico; return (D.motos || []).find((m) => m.tecnico === eu) || null; }
