@@ -1778,7 +1778,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-10-v203-mateus-no-mapa';
+const BUILD_VERSION = '2026-12-10-v204-caixa-online-hora';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11245,6 +11245,18 @@ function _corTipoOS(tipo) {
   return '#10b981';
 }
 
+/* 10/12/2026 (dono, v204): caixa no mapa mostra se o rastreador está online e a hora da última posição */
+function _bagQuando(ms) {
+  if (!ms) return '';
+  const d = new Date(Number(ms)), h = new Date(), p2 = function (n) { return String(n).padStart(2, '0'); };
+  const hora = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  return d.toDateString() === h.toDateString() ? hora : p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' + hora;
+}
+function _bagRot(nome, bag) {
+  if (!bag) return nome + ' · ⚪ sem sinal';
+  if (bag.online) return nome + ' · 🟢 ' + (_bagQuando(bag.quando) || 'online');
+  return nome + ' · ⚫ ' + (_bagQuando(bag.quando) || 'offline');
+}
 function _pinIcon(cor, inicial, modo, ordemDia, tipo, nome, valor) {
   // Manutenção e Retirada: pílula amarela com o texto do tipo
   const _t = (tipo || '').toLowerCase();
@@ -11876,7 +11888,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
       veiculoHtml +
       // Endereço
       '<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📍 ' + esc(_endExibir) + '</div>' +
-      (o.bagulho ? '<div style="font-size:11px;font-weight:700;border-radius:8px;padding:4px 8px;margin-bottom:6px;' + (coord.bag ? 'color:#166534;background:#dcfce7;">📡 Posição ao vivo do veículo' + (coord.bag.nome ? ' (' + esc(coord.bag.nome) + ')' : '') + (coord.bag.online ? '' : ' · sem conexão agora, última posição') : 'color:#92400e;background:#fef3c7;">📦 Caixa de Bagulho · sem posição ao vivo (endereço da OS)') + '</div>' : '') +
+      (o.bagulho ? '<div style="font-size:11px;font-weight:700;border-radius:8px;padding:4px 8px;margin-bottom:6px;' + (coord.bag ? 'color:#166534;background:#dcfce7;">📡 Posição ao vivo do veículo' + (coord.bag.nome ? ' (' + esc(coord.bag.nome) + ')' : '') + (coord.bag.online ? ' · 🟢 online' + (coord.bag.quando ? ' (' + _bagQuando(coord.bag.quando) + ')' : '') : ' · ⚫ sem conexão · última posição ' + (_bagQuando(coord.bag.quando) || 'sem data')) : 'color:#92400e;background:#fef3c7;">📦 Caixa de Bagulho · sem posição ao vivo (endereço da OS)') + '</div>' : '') +
       (_aprox ? '<div style="font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:8px;padding:4px 8px;margin-bottom:6px;">⚠ Localização aproximada (só o bairro foi encontrado). Confira o endereço na OS.</div>' : '') +
       // Observações — destaque com botão X
       (o.obs && o.obs.trim() ? '<div style="display:flex;align-items:flex-start;gap:8px;background:#fffbeb;border:2px solid #f59e0b;border-radius:10px;padding:6px 10px;margin-bottom:8px;">' +
@@ -11953,11 +11965,12 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     }
 
     const _tipoPino = o.bagulho ? (coord.bag ? 'caixa-viva' : 'caixa') : _ehEntregaFlash(o) ? 'flash' : (o.tipo || ''); /* 09/12/2026 (v198) */ // // 17/10/2026 (v156): entrega = pino verde com raio
-    const _mk = L.marker([plotLat, plotLng], { icon: _pinIcon(cor, ini, modo, o.ordemDia || 0, _tipoPino, (o.nome || '').split(' ')[0], _valorNumOS(o)) })
+    const _nomePino = o.bagulho ? _bagRot((o.nome || '').split(' ')[0], coord.bag) : (o.nome || '').split(' ')[0]; // 10/12/2026 (v204): caixa mostra online/offline e a hora
+    const _mk = L.marker([plotLat, plotLng], { icon: _pinIcon(cor, ini, modo, o.ordemDia || 0, _tipoPino, _nomePino, _valorNumOS(o)) })
       .addTo(map)
       .bindPopup(popup, { maxWidth: 260 });
     if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng, bagItem: coord.bag ? _bagItensPos([o])[0] : null });
-    _marcadoresOS[o.id] = { marker: _mk, cor: cor, ini: ini, modo: modo, tipo: _tipoPino, nome: (o.nome || '').split(' ')[0], valor: _valorNumOS(o) }; // 13/10/2026: o roteirizador numera dentro da bolinha
+    _marcadoresOS[o.id] = { marker: _mk, cor: cor, ini: ini, modo: modo, tipo: _tipoPino, nome: _nomePino, valor: _valorNumOS(o) }; // 13/10/2026: o roteirizador numera dentro da bolinha
 
     bounds.push([plotLat, plotLng]);
 
