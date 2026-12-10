@@ -2,7 +2,7 @@
   "name": "Retiradas — Rastreando GPS",
   "short_name": "Retiradas",
   "description": "Retiradas de rastreadores da Rastreando GPS",
-  "start_url": "https://rastreandogps.github.io/rastreando-scanner/retiradas.html",
+  "start_url": "https://rastreandogps.github.io/rastreando-scanner/retiradas.html?app=1",
   "id": "https://rastreandogps.github.io/rastreando-scanner/retiradas.html",
   "scope": "https://rastreandogps.github.io/rastreando-scanner/",
   "display": "standalone",
