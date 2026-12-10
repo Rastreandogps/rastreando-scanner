@@ -1015,6 +1015,10 @@
           <button onclick="filtrarMapaAdmin('Jonas')" id="mf-Jonas" style="padding:4px 12px;border-radius:20px;border:1.5px solid #10b981;background:white;color:#10b981;font-size:12px;font-weight:700;cursor:pointer;">Jonas</button>
           <button onclick="event.stopPropagation();toggleFavMapa('Jonas')" title="Fixar como favorito no mapa" style="width:18px;height:18px;border-radius:50%;border:1.5px solid #e2e8f0;background:#e2e8f0;font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-left:2px;flex-shrink:0;" id="mfav-Jonas">☆</button>
         </div>
+        <div style="position:relative;display:inline-flex;margin-top:6px;margin-right:4px;"><!-- 10/12/2026 (dono, v203): Mateus no mapa — mostra TODAS as OS abertas dele, de qualquer dia -->
+          <button onclick="filtrarMapaAdmin('Mateus')" id="mf-Mateus" title="Mateus: todas as OS abertas dele (qualquer dia)" style="padding:4px 12px;border-radius:20px;border:1.5px solid #7c3aed;background:white;color:#7c3aed;font-size:12px;font-weight:700;cursor:pointer;">Mateus</button>
+          <button onclick="event.stopPropagation();toggleFavMapa('Mateus')" title="Fixar como favorito no mapa" style="width:18px;height:18px;border-radius:50%;border:1.5px solid #e2e8f0;background:#e2e8f0;font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-left:2px;flex-shrink:0;" id="mfav-Mateus">☆</button>
+        </div>
       </div>
       <div class="map-topo-leg" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;font-weight:600;color:#475569;" aria-label="Legenda das cores do mapa">
         <span style="display:inline-flex;align-items:center;gap:5px;"><i style="width:10px;height:10px;border-radius:50%;background:#10b981;display:inline-block;"></i>Instalação</span>
@@ -1774,7 +1778,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-09-v202-texto-contrato';
+const BUILD_VERSION = '2026-12-10-v203-mateus-no-mapa';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -12687,10 +12691,10 @@ function filtrarMapaAdmin(tech) {
   _mapaAdminFiltro = tech;
   if (_motosLigado) { motosLimpar(); setTimeout(motosBuscar, 600); } /* 13/10/2026: só a moto do técnico escolhido */
   // Atualizar visual dos botões
-  ['todos','Glauber','Eberson','Jonas'].forEach(function(t) {
+  ['todos','Glauber','Eberson','Jonas','Mateus'].forEach(function(t) {
     const btn = document.getElementById('mf-' + t);
     if (!btn) return;
-    const cores = { Glauber: '#3b82f6', Eberson: '#ef4444', Jonas: '#10b981', todos: '#1a2744' };
+    const cores = { Glauber: '#3b82f6', Eberson: '#ef4444', Jonas: '#10b981', Mateus: '#7c3aed', todos: '#1a2744' };
     const cor = cores[t] || '#64748b';
     if (t === tech) {
       btn.style.background = cor;
@@ -12833,7 +12837,7 @@ async function iniciarMapaAdmin() {
   // Aplicar favorito do mapa se existir
   _atualizarEstrelasMapa();
   const _favMapa = localStorage.getItem('adminFavMapa');
-  if (_favMapa) { _mapaAdminFiltro = _favMapa; }
+  if (_favMapa && !window._favMapaAplicado) { _mapaAdminFiltro = _favMapa; } window._favMapaAplicado = true; // 10/12/2026 (v203): o favorito vale só ao abrir; depois o botão escolhido manda
   if (typeof L === 'undefined') {
     document.getElementById('map-label-admin').textContent = 'Carregando biblioteca do mapa...';
     await carregarLeaflet();
@@ -12864,6 +12868,7 @@ async function iniciarMapaAdmin() {
     if (_mapaAdminFiltro !== 'todos' && t !== _mapaAdminFiltro) return;
     ((_firestoreTodasOrdens ? _fonteMapa[t] : allOrders[t]) || []).filter((function(o) {
       if (o.status === 'concluido') return false;
+      if (_mapaAdminFiltro === 'Mateus' && t === 'Mateus') return true; // 10/12/2026 (dono, v203): no filtro Mateus aparecem TODAS as OS abertas dele, de qualquer dia
       if (!o.data || o.data.trim() === '' || o.data === 'undefined') return false;
       const _d = parseDate(o.data);
       return _d && _d.getDate()===_mapaDataFiltro.getDate() && _d.getMonth()===_mapaDataFiltro.getMonth() && _d.getFullYear()===_mapaDataFiltro.getFullYear();
