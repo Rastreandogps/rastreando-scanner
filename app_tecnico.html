@@ -1778,7 +1778,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-10-v204-caixa-online-hora';
+const BUILD_VERSION = '2026-12-10-v205-caixa-velocidade';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -11254,7 +11254,7 @@ function _bagQuando(ms) {
 }
 function _bagRot(nome, bag) {
   if (!bag) return nome + ' · ⚪ sem sinal';
-  if (bag.online) return nome + ' · 🟢 ' + (_bagQuando(bag.quando) || 'online');
+  if (bag.online) { const v = Math.round(Number(bag.vel) || 0); return nome + ' · 🟢 ' + (v >= 5 ? '🚗 ' + v + ' km/h' : 'parado ' + (_bagQuando(bag.quando) || '')).trim(); } // 10/12/2026 (v205): andando mostra a velocidade
   return nome + ' · ⚫ ' + (_bagQuando(bag.quando) || 'offline');
 }
 function _pinIcon(cor, inicial, modo, ordemDia, tipo, nome, valor) {
@@ -11713,6 +11713,8 @@ function _osVivasLigar() {
         if (!v.mk || !v.map || !v.map.hasLayer(v.mk)) { _osVivas = _osVivas.filter(function (x) { return x !== v; }); continue; }
         const p = v.bagItem ? _bagAgora[v.bagItem.id] : await _posLinkVivo(v.end);
         if (!p || !isFinite(p.lat)) continue;
+        if (v.bagItem && v.osId) { const m = _marcadoresOS[v.osId], novo = _bagRot(v.base || '', p); // 10/12/2026 (v205): caixa atualiza online/parado/velocidade a cada 15 s
+          if (m && m.marker && m.nome !== novo) { m.nome = novo; try { m.marker.setIcon(_pinIcon(m.cor, m.ini, m.modo, m.seq || 0, m.tipo, m.nome, m.valor)); } catch (_) {} } }
         const k = p.lat + ',' + p.lng; if (k === v.ult) continue; // parado: não mexe
         v.ult = k; v.mk.setLatLng([p.lat, p.lng]);
       } catch (_) {}
@@ -11888,7 +11890,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
       veiculoHtml +
       // Endereço
       '<div style="font-size:11px;color:#64748b;margin-bottom:6px;">📍 ' + esc(_endExibir) + '</div>' +
-      (o.bagulho ? '<div style="font-size:11px;font-weight:700;border-radius:8px;padding:4px 8px;margin-bottom:6px;' + (coord.bag ? 'color:#166534;background:#dcfce7;">📡 Posição ao vivo do veículo' + (coord.bag.nome ? ' (' + esc(coord.bag.nome) + ')' : '') + (coord.bag.online ? ' · 🟢 online' + (coord.bag.quando ? ' (' + _bagQuando(coord.bag.quando) + ')' : '') : ' · ⚫ sem conexão · última posição ' + (_bagQuando(coord.bag.quando) || 'sem data')) : 'color:#92400e;background:#fef3c7;">📦 Caixa de Bagulho · sem posição ao vivo (endereço da OS)') + '</div>' : '') +
+      (o.bagulho ? '<div style="font-size:11px;font-weight:700;border-radius:8px;padding:4px 8px;margin-bottom:6px;' + (coord.bag ? 'color:#166534;background:#dcfce7;">📡 Posição ao vivo do veículo' + (coord.bag.nome ? ' (' + esc(coord.bag.nome) + ')' : '') + (coord.bag.online ? ' · 🟢 online' + (Number(coord.bag.vel) >= 5 ? ' · 🚗 ' + Math.round(coord.bag.vel) + ' km/h' : ' · parado') + (coord.bag.quando ? ' (' + _bagQuando(coord.bag.quando) + ')' : '') : ' · ⚫ sem conexão · última posição ' + (_bagQuando(coord.bag.quando) || 'sem data')) : 'color:#92400e;background:#fef3c7;">📦 Caixa de Bagulho · sem posição ao vivo (endereço da OS)') + '</div>' : '') +
       (_aprox ? '<div style="font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:8px;padding:4px 8px;margin-bottom:6px;">⚠ Localização aproximada (só o bairro foi encontrado). Confira o endereço na OS.</div>' : '') +
       // Observações — destaque com botão X
       (o.obs && o.obs.trim() ? '<div style="display:flex;align-items:flex-start;gap:8px;background:#fffbeb;border:2px solid #f59e0b;border-radius:10px;padding:6px 10px;margin-bottom:8px;">' +
@@ -11969,7 +11971,7 @@ async function _plotarOS(map, listaOS, labelEl, progressEl, loadingWrap, modo) {
     const _mk = L.marker([plotLat, plotLng], { icon: _pinIcon(cor, ini, modo, o.ordemDia || 0, _tipoPino, _nomePino, _valorNumOS(o)) })
       .addTo(map)
       .bindPopup(popup, { maxWidth: 260 });
-    if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng, bagItem: coord.bag ? _bagItensPos([o])[0] : null });
+    if (coord.vivo) _osVivas.push({ mk: _mk, end: o.endereco, map: map, ult: coord.lat + ',' + coord.lng, bagItem: coord.bag ? _bagItensPos([o])[0] : null, osId: o.id, base: (o.nome || '').split(' ')[0] });
     _marcadoresOS[o.id] = { marker: _mk, cor: cor, ini: ini, modo: modo, tipo: _tipoPino, nome: _nomePino, valor: _valorNumOS(o) }; // 13/10/2026: o roteirizador numera dentro da bolinha
 
     bounds.push([plotLat, plotLng]);
@@ -12220,7 +12222,7 @@ function _desenharRotas(map, rotasPorTech, modo) {
       // 13/10/2026 (pedido do dono): o número da sequência vai DENTRO da bolinha do pino (no lugar do carrinho)
       sequencia.forEach(function(p, i) {
         const m = _marcadoresOS[p.id];
-        if (m && m.marker) { try { m.marker.setIcon(m.ponto ? _pontoIcone(m.nome, i + 1) : _pinIcon(m.cor, m.ini, m.modo, i + 1, m.tipo, m.nome, m.valor)); } catch (_) {} }
+        if (m && m.marker) { m.seq = i + 1; try { m.marker.setIcon(m.ponto ? _pontoIcone(m.nome, i + 1) : _pinIcon(m.cor, m.ini, m.modo, i + 1, m.tipo, m.nome, m.valor)); } catch (_) {} }
       });
     } catch (e) { console.error('rota', tech, e && e.message); }
     finally { terminou(); }
