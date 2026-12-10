@@ -1734,7 +1734,7 @@
 <div class="modal-overlay" id="modal-motos">
   <div class="modal-box" style="max-width:440px;max-height:90vh;overflow-y:auto;">
     <h3 style="margin:0 0 4px;font-size:17px;">🏍 Motos dos técnicos</h3>
-    <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.4;">Escolha qual rastreador é a moto de cada técnico. A lista vem do cliente "tecnicos" do rastreamento. O mesmo vínculo vale para o "técnico a caminho", a moto no mapa e o aviso "técnico chegando".</p>
+    <p style="font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.4;">Escolha qual rastreador é a moto de cada técnico. A lista vem do cliente "tecnicos" do rastreamento. O mesmo vínculo vale para o "técnico a caminho", a moto no mapa e o aviso "técnico chegando". <b>Marque a caixinha</b> ao lado do nome para ver aquela moto sempre no mapa, junto com o técnico escolhido.</p>
     <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;margin-bottom:12px;cursor:pointer;font-size:13.5px;font-weight:700;"><input type="checkbox" id="motos-sw" onchange="alternarMotos(this.checked)" style="width:18px;height:18px;"> Mostrar as motos andando no meu mapa</label>
     <div id="motos-lista" style="font-size:13px;color:var(--muted);">Carregando rastreadores...</div>
     <div class="modal-btns" style="margin-top:12px;"><button type="button" class="btn-cancel" style="flex:1" onclick="fecharMotos()">Fechar</button></div>
@@ -1778,7 +1778,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-10-v205-caixa-velocidade';
+const BUILD_VERSION = '2026-12-10-v206-varias-motos';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -12318,6 +12318,13 @@ function _motoIcone(tech, t, cor) {
     iconSize: [34, 34], iconAnchor: [17, 17],
   });
 }
+/* 10/12/2026 (v206, dono): caixinha "sempre no mapa" por técnico em 🏍 Motos — ver várias motos juntas mesmo com um técnico escolhido */
+function _motosVer() { try { return new Set(JSON.parse(localStorage.getItem('motos_ver') || '[]')); } catch (_) { return new Set(); } }
+function motosVerMarcar(nome, on) {
+  const v = _motosVer(); if (on) v.add(nome); else v.delete(nome);
+  try { localStorage.setItem('motos_ver', JSON.stringify(Array.from(v))); } catch (_) {}
+  if (_motosLigado) { motosLimpar(); setTimeout(motosBuscar, 300); }
+}
 async function motosBuscar() {
   if (_motosBuscando || !_leafletMapAdmin) return;
   _motosBuscando = true;
@@ -12327,7 +12334,7 @@ async function motosBuscar() {
     const soTech = (_mapaAdminFiltro && _mapaAdminFiltro !== 'todos') ? _mapaAdminFiltro : ''; // 13/10/2026: com um técnico escolhido, só a moto dele
     (j.tecnicos || []).forEach(function(t) {
       if (!t.pos) return;
-      if (soTech && t.tecnico !== soTech) return;
+      if (soTech && t.tecnico !== soTech && !_motosVer().has(t.tecnico)) return; // 10/12/2026 (v206, dono): motos marcadas aparecem sempre
       vistos[t.tecnico] = true;
       _motosUltPos[t.tecnico] = { ultimoMs: Number(t.ultimoMs) || 0, lat: t.pos.lat, lng: t.pos.lon }; // 14/10/2026: para a rota partir da moto
       const cor = _corTech(t.tecnico), alvo = L.latLng(t.pos.lat, t.pos.lon);
@@ -12407,7 +12414,8 @@ function _motosDesenharLista() {
   box.innerHTML = TECNICOS.map(function(tc) {
     const atual = Number(vinc[tc.nome]) || 0;
     return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:8px 10px;border-radius:10px;border:1.5px solid ' + (sel === tc.nome ? _corTech(tc.nome) : 'var(--border)') + ';' + (sel === tc.nome ? 'background:#f8fafc;' : '') + '">' +
-      '<b style="min-width:70px;color:' + _corTech(tc.nome) + ';">' + esc(tc.nome) + '</b>' +
+      '<label title="Mostrar esta moto sempre no mapa, mesmo com outro técnico escolhido" style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" ' + (_motosVer().has(tc.nome) ? 'checked ' : '') + 'onchange="motosVerMarcar(\'' + esc(tc.nome) + '\', this.checked)" style="width:18px;height:18px;accent-color:' + _corTech(tc.nome) + ';">' +
+      '<b style="min-width:62px;color:' + _corTech(tc.nome) + ';">' + esc(tc.nome) + '</b></label>' +
       '<select data-moto="' + esc(tc.nome) + '" onchange="salvarMotoTecnico(this)" style="flex:1;min-width:0;max-width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;">' +
         '<option value="0"' + (!atual ? ' selected' : '') + '>— sem moto —</option>' +
         veics.map(function(v) { const dono = donoDe(v.id); return '<option value="' + v.id + '"' + (atual === v.id ? ' selected' : '') + '>' + esc(v.nome) + (v.placa ? ' · ' + esc(v.placa) : '') + (v.online ? ' · online' : '') + (dono && dono !== tc.nome ? ' (hoje: ' + esc(dono) + ')' : '') + '</option>'; }).join('') +
