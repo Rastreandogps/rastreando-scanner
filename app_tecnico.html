@@ -1414,6 +1414,7 @@
 
         <div id="admin-modo-visualizacao-bar" style="display:none;align-items:center;justify-content:flex-end;gap:6px;margin-bottom:10px;position:relative;z-index:51;">
           <span style="font-size:11px;color:var(--muted);font-weight:600;margin-right:2px;">Ver como:</span>
+          <button onclick="encAbrir()" title="Quanto tempo leva para encaixar um cliente entre duas OS (com trânsito)" style="padding:6px 12px;border:none;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;background:#ede9fe;color:#5b21b6;margin-right:auto;">⚖️ Encaixe</button>
           <button id="admin-modo-lista-btn" onclick="definirModoVisualizacaoOS('lista')" style="padding:6px 12px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;">☰ Lista</button>
           <button id="admin-modo-grade-btn" onclick="definirModoVisualizacaoOS('grade')" style="padding:6px 12px;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;">▦ Grade</button>
         </div>
@@ -1778,7 +1779,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-10-v206-varias-motos';
+const BUILD_VERSION = '2026-12-11-v207-encaixe';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -7460,6 +7461,91 @@ function definirModoVisualizacaoOS(modo) {
   }
 }
 
+/* 11/12/2026 (dono): ⚖️ ENCAIXE — escolhe a OS de ANTES, a que quer ENCAIXAR e a de DEPOIS (das que estão na tela) e
+   calcula, com o trânsito previsto do Google para aquela hora, o horário em que dá para marcar a do meio.
+   Tempo de serviço padrão por tipo (editável): Instalação 60, Remoção 30, Manutenção 45, outros 45 min. */
+const ENC_DUR = { 'Instalação': 60, 'Remoção': 30, 'Retirada': 30, 'Manutenção': 45 };
+function _encOS() {
+  const ids = Array.from(document.querySelectorAll('#admin-tech-os-list [data-os-id]')).map(function (c) { return c.getAttribute('data-os-id'); });
+  const vistos = {}, out = [];
+  ids.forEach(function (id) { if (vistos[id]) return; vistos[id] = 1; const raw = (_firestoreTodasOrdens || []).find(function (o) { return String(o.id) === String(id); }); if (raw) { const n = normalizarOrdens([raw])[0] || raw; out.push(n); } });
+  out.sort(function (a, b) { return (getHoraOS(a) || '99:99').localeCompare(getHoraOS(b) || '99:99'); });
+  return out;
+}
+function _encRot(o) { return (getHoraOS(o) ? getHoraOS(o) + ' · ' : 'sem hora · ') + (o.nome || '') + ' · ' + (o.tipo || ''); }
+function _encDur(o) { const t = String((o && o.tipo) || ''); return ENC_DUR[t] != null ? ENC_DUR[t] : 45; }
+function encAbrir() {
+  const os = _encOS();
+  if (os.length < 2) { showToast('Abra o dia do técnico com pelo menos 2 OS na tela.', 'error'); return; }
+  let m = document.getElementById('enc-modal');
+  if (!m) { m = document.createElement('div'); m.id = 'enc-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:14px;'; document.body.appendChild(m); m.addEventListener('click', function (ev) { if (ev.target === m) m.remove(); }); }
+  const comHora = os.filter(function (o) { return getHoraOS(o); }), semHora = os.filter(function (o) { return !getHoraOS(o); });
+  const opt = function (l, sel) { return '<option value="">— nenhuma —</option>' + l.map(function (o) { return '<option value="' + esc(o.id) + '"' + (sel === o.id ? ' selected' : '') + '>' + esc(_encRot(o)) + '</option>'; }).join(''); };
+  const ini = comHora[0] ? comHora[0].id : '', fim = comHora[1] ? comHora[1].id : '', mid = semHora[0] ? semHora[0].id : '';
+  const sel = 'width:100%;padding:9px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;margin-top:4px;';
+  m.innerHTML = '<div style="background:#fff;border-radius:16px;padding:16px;width:100%;max-width:460px;max-height:92vh;overflow:auto;font-size:13px;">' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><b style="font-size:16px;flex:1;">⚖️ Encaixe</b><button onclick="document.getElementById(\'enc-modal\').remove()" style="border:none;background:#e2e8f0;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;">Fechar</button></div>' +
+    '<div style="color:#64748b;margin-bottom:10px;">Escolha a OS de antes, a que você quer encaixar e a de depois. O tempo de carro usa o trânsito previsto do Google para o horário.</div>' +
+    '<label style="font-weight:800;">1️⃣ Antes (já marcada)</label><select id="enc-a" style="' + sel + '">' + opt(os, ini) + '</select>' +
+    '<div style="margin:12px 0 0;"><label style="font-weight:800;">🎯 Encaixar</label><select id="enc-x" style="' + sel + '">' + opt(os, mid) + '</select></div>' +
+    '<div style="margin:12px 0 0;"><label style="font-weight:800;">2️⃣ Depois (já marcada)</label><select id="enc-b" style="' + sel + '">' + opt(os, fim) + '</select></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
+      '<label>⏱ Serviço da de antes (min)<input id="enc-da" type="number" min="5" step="5" style="' + sel + '"></label>' +
+      '<label>⏱ Serviço do encaixe (min)<input id="enc-dx" type="number" min="5" step="5" style="' + sel + '"></label></div>' +
+    '<button id="enc-ok" onclick="encCalcular()" style="margin-top:12px;width:100%;padding:12px;border:none;border-radius:10px;background:#5b21b6;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">Calcular horário</button>' +
+    '<div id="enc-res" style="margin-top:12px;"></div></div>';
+  const durs = function () { const a = os.find(function (o) { return o.id === document.getElementById('enc-a').value; }), x = os.find(function (o) { return o.id === document.getElementById('enc-x').value; }); document.getElementById('enc-da').value = a ? _encDur(a) : ''; document.getElementById('enc-dx').value = x ? _encDur(x) : ''; };
+  document.getElementById('enc-a').onchange = durs; document.getElementById('enc-x').onchange = durs; durs();
+  m._os = os;
+}
+function _encHM(ms) { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function _encMs(o, hora) { const d = parseDate(o.data) || new Date(); const p = String(hora || '').split(':'); const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Number(p[0]) || 0, Number(p[1]) || 0); return x.getTime(); }
+async function encCalcular() {
+  const m = document.getElementById('enc-modal'); if (!m) return; const os = m._os || [];
+  const pega = function (id) { return os.find(function (o) { return o.id === document.getElementById(id).value; }) || null; };
+  const A = pega('enc-a'), X = pega('enc-x'), B = pega('enc-b'), res = document.getElementById('enc-res');
+  if (!X) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">Escolha quem você quer encaixar.</div>'; return; }
+  if (!A && !B) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">Escolha pelo menos a de antes ou a de depois.</div>'; return; }
+  if ((A && A.id === X.id) || (B && B.id === X.id) || (A && B && A.id === B.id)) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">Escolha 3 OS diferentes.</div>'; return; }
+  if (A && !getHoraOS(A)) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">A OS de antes está sem horário.</div>'; return; }
+  if (B && !getHoraOS(B)) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">A OS de depois está sem horário.</div>'; return; }
+  const dA = Math.max(5, Number(document.getElementById('enc-da').value) || 45), dX = Math.max(5, Number(document.getElementById('enc-dx').value) || 45);
+  const fimA = A ? _encMs(A, getHoraOS(A)) + dA * 60000 : 0, horaB = B ? _encMs(B, getHoraOS(B)) : 0;
+  const pts = [], btn = document.getElementById('enc-ok');
+  if (A) pts.push({ end: A.endereco || '', saida: fimA });
+  pts.push({ end: X.endereco || '', saida: A ? fimA + 30 * 60000 + dX * 60000 : horaB - 90 * 60000 });
+  if (B) pts.push({ end: B.endereco || '', saida: 0 });
+  btn.disabled = true; btn.textContent = 'Calculando com o trânsito…'; res.innerHTML = '';
+  try {
+    const r = await Promise.race([_chamarRemocoes({ acao: 'encaixe', pontos: pts }), new Promise(function (_, rej) { setTimeout(function () { rej(new Error('demorou')); }, 40000); })]);
+    const t = (r && r.trechos) || [], erro = t.find(function (x) { return x && x.erro; });
+    if (erro) throw new Error(erro.erro);
+    const ida = A ? t[0] : null, volta = B ? t[A ? 1 : 0] : null;
+    const r15 = function (ms, cima) { const q = 15 * 60000; return cima ? Math.ceil(ms / q) * q : Math.floor(ms / q) * q; };
+    const cedo = A ? fimA + ida.min * 60000 : null;                         // chega no encaixe
+    const tarde = B ? horaB - volta.min * 60000 - dX * 60000 : null;        // último horário que ainda chega a tempo na de depois
+    const linha = function (ic, txt) { return '<div style="padding:7px 0;border-bottom:1px solid #f1f5f9;">' + ic + ' ' + txt + '</div>'; };
+    const tr = function (x) { return '<b>' + x.min + ' min</b> (' + String(x.km).replace('.', ',') + ' km' + (x.comTransito ? ', com trânsito' : x.estimado ? ', estimado sem Google' : '') + ')'; };
+    let h = '';
+    if (A) h += linha('🏁', 'Termina <b>' + esc(A.nome) + '</b> por volta de <b>' + _encHM(fimA) + '</b> (' + dA + ' min de serviço)');
+    if (A) h += linha('🚗', 'Até <b>' + esc(X.nome) + '</b>: ' + tr(ida));
+    if (A) h += linha('📍', 'Chega no encaixe por volta de <b>' + _encHM(cedo) + '</b> · serviço de ' + dX + ' min');
+    if (B) h += linha('🚗', 'Do encaixe até <b>' + esc(B.nome) + '</b>: ' + tr(volta));
+    if (B) h += linha('⏰', esc(B.nome) + ' está marcado às <b>' + getHoraOS(B) + '</b>');
+    let box;
+    if (A && B) {
+      const folga = Math.round((tarde - cedo) / 60000);
+      box = folga >= 0
+        ? '<div style="background:#dcfce7;color:#14532d;border-radius:12px;padding:12px;margin-top:10px;font-size:14px;">✅ <b>Cabe.</b> Marque <b>' + esc(X.nome) + '</b> entre <b>' + _encHM(r15(cedo, true)) + '</b> e <b>' + _encHM(r15(tarde, false)) + '</b>.<br><span style="font-size:12px;">Folga de ' + folga + ' min no caminho.</span></div>'
+        : '<div style="background:#fee2e2;color:#7f1d1d;border-radius:12px;padding:12px;margin-top:10px;font-size:14px;">❌ <b>Não cabe</b> entre essas duas: faltam <b>' + (-folga) + ' min</b>. Mude o horário de uma delas ou encaixe em outro intervalo.</div>';
+    } else if (A) box = '<div style="background:#dbeafe;color:#1e3a8a;border-radius:12px;padding:12px;margin-top:10px;font-size:14px;">Marque <b>' + esc(X.nome) + '</b> a partir de <b>' + _encHM(r15(cedo, true)) + '</b>.</div>';
+    else box = '<div style="background:#dbeafe;color:#1e3a8a;border-radius:12px;padding:12px;margin-top:10px;font-size:14px;">Marque <b>' + esc(X.nome) + '</b> até <b>' + _encHM(r15(tarde, false)) + '</b> no máximo, para chegar a tempo em ' + esc(B.nome) + '.</div>';
+    const aoVivo = (r.pontos || []).some(function (p) { return p && p.aoVivo; });
+    res.innerHTML = h + box + (aoVivo ? '<div style="font-size:11px;color:#64748b;margin-top:8px;">📡 Para OS com localização ao vivo, usei onde o veículo está agora.</div>' : '') +
+      (r.rota ? '<a href="' + esc(r.rota) + '" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:10px;padding:10px;border-radius:10px;background:#f1f5f9;color:#0f172a;font-weight:800;text-decoration:none;">🗺️ Ver o trajeto no Google Maps</a>' : '');
+  } catch (e) { res.innerHTML = '<div style="color:#b91c1c;font-weight:700;">Não consegui calcular: ' + esc(e.message || String(e)) + '</div>'; }
+  btn.disabled = false; btn.textContent = 'Calcular de novo';
+}
 function _atualizarBotoesModoVisualizacao() {
   const ativoBg = '#1a2744', ativoCor = 'white', inativoBg = '#e2e8f0', inativoCor = '#64748b';
   ['admin-modo-lista-btn', 'tech-modo-lista-btn'].forEach(function(id) {
