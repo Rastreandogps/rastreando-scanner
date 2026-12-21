@@ -274,6 +274,41 @@ async function buscar(cpf) {
   carregando($("buscar"), false, "Buscar");
 }
 
+function hojeISO() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); }
+/* 21/12/2026 (dono): mudar o DIA de vencimento da assinatura (e dos boletos em aberto dela) */
+function diaHtml(s) {
+  const aberto = st.dia === s.id;
+  const atual = Number(String(s.proximoVencimento).slice(8, 10)) || "";
+  return `<div class="diabox" data-sid="${esc(s.id)}" style="margin:-4px 0 12px">
+    <button type="button" class="ghost" data-da="abrir" style="padding:6px 0;font-size:14px">📅 Mudar dia do vencimento${atual ? " (hoje: dia " + atual + ")" : ""}</button>
+    ${aberto ? `<div class="bolform" style="margin-top:6px"><label style="margin:0 0 6px">Novo dia do vencimento (1 a 31)</label>
+      <input id="diaNovo" type="number" inputmode="numeric" min="1" max="31" value="${atual}" style="width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px">
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-weight:500"><input type="checkbox" id="diaBoletos" checked style="width:auto"> Mudar também os boletos em aberto desta assinatura</label>
+      <p class="info" id="diaAviso" style="font-size:13px"></p>
+      <div class="bolacts"><button type="button" class="btn" data-da="salvar">Salvar dia</button><button type="button" class="ghost" data-da="cancelar">Cancelar</button></div><p class="err" id="diaErr" style="display:none"></p></div>` : ""}
+  </div>`;
+}
+function diaLigar() {
+  $("pCliente").querySelectorAll("[data-da]").forEach((bt) => (bt.onclick = async () => {
+    const sid = bt.closest(".diabox").dataset.sid, a = bt.dataset.da;
+    if (a === "abrir") { st.dia = st.dia === sid ? null : sid; renderCliente(); return; }
+    if (a === "cancelar") { st.dia = null; renderCliente(); return; }
+    const dia = Number($("diaNovo").value);
+    if (!(Number.isInteger(dia) && dia >= 1 && dia <= 31)) { erro($("diaErr"), "Digite um dia de 1 a 31."); return; }
+    const rot = bt.textContent; carregando(bt, true);
+    try {
+      const r = await fnProcessar({ acao: "assinatura_dia", subscriptionId: sid, dia, boletos: $("diaBoletos").checked });
+      const bs = (r.data && r.data.boletos) || [], prob = bs.filter((x) => x.feito === "erro" || x.feito === "pulado");
+      st.dia = null;
+      const rr = await fnBuscar({ cpf: st.cpf }); st.clientes = rr.data.clientes; renderCliente();
+      alert("Dia do vencimento mudado. Próximo boleto da assinatura: " + dt(r.data.proximo) + "."
+        + (bs.length ? "\nBoletos em aberto: " + bs.filter((x) => x.feito === "mudado").length + " mudado(s)." : "")
+        + (prob.length ? "\nNão mudados: " + prob.map((x) => dt(x.de) + " (" + (x.motivo || "erro") + ")").join(", ") : ""));
+    } catch (e) { carregando(bt, false, rot); erro($("diaErr"), e); }
+  }));
+  const inp = $("diaNovo");
+  if (inp) { const av = () => { $("diaAviso").textContent = Number(inp.value) > 28 ? "Atenção: em meses mais curtos (fevereiro, e meses de 30 dias quando for 31) o vencimento cai no último dia do mês." : ""; }; inp.oninput = av; av(); }
+}
 /* 24/11/2026 (dono): boletos em aberto do cliente, com lápis (mudar o valor) e lixeira (excluir) */
 const ICO_LAPIS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 const ICO_LIXO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/></svg>';
@@ -286,10 +321,11 @@ function boletosHtml(cl) {
     h += `<div class="bol${b.vencido ? " venc" : ""}" data-b="${esc(b.id)}">
       <div class="bolin"><div class="bolv">${brl(b.valor)} <span class="tag ${b.vencido ? "warn" : ""}">${b.vencido ? "vencido" : "a vencer"}</span>${b.assinatura ? "" : '<span class="tag">avulso</span>'}</div>
         <div class="meta">Vence ${dt(b.vencimento)}${b.desconto ? " · desconto " + brl(b.desconto) : ""}${b.descricao ? " · " + esc(b.descricao) : ""}</div></div>
-      <button type="button" class="bolbt" data-ba="editar" aria-label="Mudar o valor" title="Mudar o valor">${ICO_LAPIS}</button>
+      <button type="button" class="bolbt" data-ba="editar" aria-label="Mudar valor ou vencimento" title="Mudar valor ou vencimento">${ICO_LAPIS}</button>
       <button type="button" class="bolbt lixo" data-ba="excluir" aria-label="Excluir boleto" title="Excluir boleto">${ICO_LIXO}</button>
       ${modo === "editar" ? `<div class="bolform"><label style="margin:0 0 6px">Novo valor do boleto</label><input id="bolValor" type="text" inputmode="decimal" autocomplete="off" style="width:100%;font:inherit;font-size:17px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px" value="${Number(b.valor).toFixed(2).replace(".", ",")}">
-        <div class="bolacts"><button type="button" class="btn" data-ba="salvar">Salvar valor</button><button type="button" class="ghost" data-ba="cancelar">Cancelar</button></div><p class="err" id="bolErr" style="display:none"></p></div>` : ""}
+        <label style="margin:10px 0 6px">Vencimento</label><input id="bolVenc" type="date" min="${hojeISO()}" style="width:100%;font:inherit;font-size:17px;padding:11px 14px;border:1.5px solid var(--line);border-radius:10px" value="${esc(String(b.vencimento).slice(0, 10))}">
+        <div class="bolacts"><button type="button" class="btn" data-ba="salvar">Salvar</button><button type="button" class="ghost" data-ba="cancelar">Cancelar</button></div><p class="err" id="bolErr" style="display:none"></p></div>` : ""}
       ${modo === "excluir" ? `<div class="bolform"><p style="font-size:14px;margin-bottom:8px">Excluir o boleto de <b>${brl(b.valor)}</b> com vencimento em <b>${dt(b.vencimento)}</b>? ${b.vencido ? "Ele está <b>vencido</b>: o cliente deixa de dever esse valor. " : ""}Não dá para desfazer.</p>
         <div class="bolacts"><button type="button" class="btn" style="background:var(--red)" data-ba="confirmar">Excluir boleto</button><button type="button" class="ghost" data-ba="cancelar">Cancelar</button></div><p class="err" id="bolErr" style="display:none"></p></div>` : ""}
     </div>`;
@@ -306,6 +342,10 @@ function boletosLigar() {
       const v = Number(String($("bolValor").value).replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
       if (!(v >= 5)) { erro($("bolErr"), "Digite o valor novo (mínimo R$ 5,00)."); return; }
       dados.valor = v;
+      const ve = $("bolVenc").value; // 21/12/2026 (dono): também muda o vencimento
+      if (!ve) { erro($("bolErr"), "Escolha a data de vencimento."); return; }
+      if (ve < hojeISO()) { erro($("bolErr"), "O vencimento não pode ser antes de hoje."); return; }
+      dados.vencimento = ve;
     }
     const rot = bt.textContent; carregando(bt, true);
     try {
@@ -334,13 +374,14 @@ function renderCliente() {
         <div class="meta">Desconto pontualidade: ${brl(s.desconto)} · pagando em dia ${brl(s.valor - s.desconto)}</div>
         <div class="meta">Próxima geração: ${dt(s.proximoVencimento)}${s.descricao ? " · " + esc(s.descricao) : ""}</div>
         ${pend}${ve}${s.descontoPercentual ? '<span class="tag warn">Desconto percentual</span>' : ""}
-      </button>`;
+      </button>` + diaHtml(s);
     }
     h += boletosHtml(cl);
   }
   $("pCliente").innerHTML = h;
   $("pCliente").querySelectorAll(".sub").forEach((b) => (b.onclick = () => { st.subId = b.dataset.id; renderCliente(); }));
   boletosLigar();
+  diaLigar();
   show($("pCliente"), true);
   show($("pAcao"), !!st.subId);
   show($("pPrev"), false);
