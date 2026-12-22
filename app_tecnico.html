@@ -1779,7 +1779,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-11-v207-encaixe';
+const BUILD_VERSION = '2026-12-22-v208-fila-editar';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -10376,6 +10376,12 @@ function _fmtTelRemocao(t) {
   return d;
 }
 
+/* 22/12/2026 (dono): nome e WhatsApp de contato editáveis no cartão da fila de remoções.
+   O que foi digitado fica guardado aqui para não sumir quando a lista se atualiza sozinha. */
+var _remEdits = {};
+function _remEditar(id, campo, valor) { (_remEdits[id] = _remEdits[id] || {})[campo] = valor; }
+function _telSem55(t) { const d = String(t || '').replace(/\D/g, ''); return (d.length === 12 || d.length === 13) && d.indexOf('55') === 0 ? d.slice(2) : d; }
+
 function _htmlBlocoRemocoes(rem) {
   if (!rem.ok) {
     return '<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:12px;padding:10px 14px;font-size:12.5px;margin-bottom:14px;">⚠️ Remoções e manutenções (formulários): não foi possível carregar agora — ' + esc(rem.erro) + '</div>';
@@ -10588,6 +10594,8 @@ function _cardRemocao(r) {
   const qtdLista = (r.veiculos || []).length;
   const doAssist = r.origem === 'assistente'; // 05/11/2026: pedido aberto pelo assistente de IA (app/Telegram)
   const daGestao = r.origem === 'gestao' || doAssist;
+  const doAdmin = !doAssist && r.motivoTipo === 'Retirada pedida pelo administrador'; // 22/12/2026 (dono): botão Retirada do veículo no app não é inadimplência
+  const edRem = _remEdits[id] || {}; // 22/12/2026 (dono): nome e WhatsApp editáveis na fila
   const tipoTxt = daGestao
     ? qtdLista + (qtdLista === 1 ? ' veículo informado ' : ' veículos informados ') + (doAssist ? 'pelo assistente' : 'pela Gestão')
     : r.veiculosTipo === 'todos'
@@ -10616,7 +10624,12 @@ function _cardRemocao(r) {
         (r.linkPagamento ? '<br>🔗 Link que vai para o cliente: <a href="' + esc(r.linkPagamento) + '" target="_blank" style="color:#b91c1c;word-break:break-all;">' + esc(r.linkPagamento) + '</a>' : '') +
       '</div>'
       : doAssist ? '<div style="display:inline-block;font-size:11px;font-weight:700;color:#5b21b6;background:#f3e8ff;border:1px solid #d8b4fe;border-radius:8px;padding:4px 9px;margin-bottom:8px;">✨ Pedido pelo assistente' + (/Telegram/.test(r.motivo || '') ? ' (Telegram)' : '') + '</div>'
+      : doAdmin ? '<div style="display:inline-block;font-size:11px;font-weight:700;color:#1e40af;background:#dbeafe;border:1px solid #bfdbfe;border-radius:8px;padding:4px 9px;margin-bottom:8px;">🛠️ Pedido pelo administrador</div>'
       : daGestao ? '<div style="display:inline-block;font-size:11px;font-weight:700;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:4px 9px;margin-bottom:8px;">🧾 Criado pela Gestão · inadimplência</div>' : '') +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:2px 0 8px;">' +
+      '<div style="min-width:0;"><label style="' + lbl + '" for="rm-nome-' + id + '">👤 Nome na OS</label><input type="text" id="rm-nome-' + id + '" value="' + esc(edRem.nome != null ? edRem.nome : (r.nome || '')) + '" maxlength="80" oninput="_remEditar(\'' + id + '\',\'nome\',this.value)" style="' + inp + '"></div>' +
+      '<div style="min-width:0;"><label style="' + lbl + '" for="rm-tel-' + id + '">📱 WhatsApp de contato</label><input type="tel" inputmode="numeric" id="rm-tel-' + id + '" value="' + esc(edRem.tel != null ? edRem.tel : _fmtTelRemocao(_telSem55(r.telefoneContato || r.telefone))) + '" maxlength="20" placeholder="(21) 90000-0000" oninput="_remEditar(\'' + id + '\',\'tel\',this.value)" style="' + inp + '"></div>' +
+    '</div>' +
     (telCad ? '<div style="font-size:13px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(telCad) + ' <span style="font-size:11px;">(cadastro)</span></div>' : '') +
     (telOutro ? '<div style="font-size:13px;color:var(--muted);margin-bottom:4px;">📱 ' + esc(telOutro) + ' <span style="font-size:11px;">(outro WhatsApp informado)</span></div>' : '') +
     '<div style="margin:4px 0 8px;"><label style="' + lbl + '">📍 Endereço ou link de localização</label>' +
@@ -10682,7 +10695,12 @@ async function criarOSRemocao(id) {
   if (!tecnico) { showToast('Selecione o técnico', 'error'); return; }
   if (!enderecoOS) { showToast('Informe o endereço ou cole o link de localização', 'error'); document.getElementById('rm-end-' + id)?.focus(); return; }
 
-  const telContato = String(r.telefoneContato || r.telefone || '').replace(/\D/g, '');
+  const nomeOS = (document.getElementById('rm-nome-' + id)?.value || '').trim() || r.nome || '';
+  const telCampo = document.getElementById('rm-tel-' + id);
+  const telEdit = telCampo ? _telSem55(telCampo.value) : _telSem55(r.telefoneContato || r.telefone);
+  if (telCampo && telEdit && telEdit.length !== 10 && telEdit.length !== 11) { showToast('Confira o WhatsApp de contato: precisa do DDD + número', 'error'); telCampo.focus(); return; }
+  const telOS = telEdit || _telSem55(r.telefoneContato || r.telefone);
+  const telContato = telOS;
   if (telContato) {
     const dup = _buscarOSPorTel(telContato);
     if (dup) {
@@ -10701,7 +10719,7 @@ async function criarOSRemocao(id) {
   } else
   partesObs.push(r.veiculosTipo === 'todos' ? 'Retirar TODOS os veículos' : 'Retirar os veículos listados');
   if (r.referencia) partesObs.push('Ref.: ' + r.referencia);
-  if (r.telefoneContato && r.telefone && r.telefoneContato !== r.telefone) partesObs.push('Tel. do cadastro: ' + _fmtTelRemocao(r.telefone));
+  if (r.telefone && _telSem55(r.telefone) !== telOS) partesObs.push('Tel. do cadastro: ' + _fmtTelRemocao(_telSem55(r.telefone)));
   if (r.motivoTipo || r.motivo) partesObs.push('Motivo: ' + [r.motivoTipo, r.motivo].filter(Boolean).join(' — '));
 
   _cardRemocaoLoading(id, true);
@@ -10709,7 +10727,7 @@ async function criarOSRemocao(id) {
   setAdminSyncStatus('syncing');
   const resultSave = await gasRequest({
     action: 'saveOrder', tech: tecnico, id: novoId,
-    nome: r.nome || '', telefone: _fmtTelRemocao(r.telefoneContato || r.telefone),
+    nome: nomeOS, telefone: _fmtTelRemocao(telOS),
     endereco: enderecoOS, tipo: r.tentativa ? 'Tentativa de retirada' : 'Remoção', data: data,
     veiculo: veiculoStr || (r.tentativa ? 'Veículo a confirmar | Placa: ' : ''), obs: embutirHora(partesObs.join(' | '), hora, _lerPeriodo('rm-periodo-' + id), '', '', r.tentativa ? String(r.cpf || '').replace(/\D/g, '') : '')
   });
@@ -10725,7 +10743,7 @@ async function criarOSRemocao(id) {
   try {
     await _chamarRemocoes({ acao: 'atualizar', id: id, status: 'agendado', tecnico: tecnico, osId: novoId, dataOS: data });
     showToast((r.tentativa ? 'OS de tentativa de retirada' : 'OS de remoção') + ' criada para ' + tecnico + '! ✅', 'success');
-    _apagarAvisoRemocao(id);
+    _apagarAvisoRemocao(id); delete _remEdits[id];
   } catch (e) {
     showToast('OS criada, mas o pedido não foi baixado da lista: ' + e.message + ' — use "Ignorar" nele.', 'error');
   }
