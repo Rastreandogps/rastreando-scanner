@@ -1782,7 +1782,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-23-v209-minha-rota';
+const BUILD_VERSION = '2026-12-23-v210-sem-senhas';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -1832,10 +1832,10 @@ try {
     firebase.initializeApp(firebaseConfig);
     auth = firebase.auth();
   } else {
-    console.warn('[APP Técnico] Firebase não carregou (SDK bloqueado ou sem internet) — login vai usar a senha local como reserva.');
+    console.warn('[APP Técnico] Firebase não carregou (SDK bloqueado ou sem internet).');
   }
 } catch (e) {
-  console.warn('[APP Técnico] Erro ao iniciar o Firebase — login vai usar a senha local como reserva.', e);
+  console.warn('[APP Técnico] Erro ao iniciar o Firebase.', e);
 }
 
 // ════════════════════════════════════════
@@ -1845,10 +1845,10 @@ try {
 // Lembre-se de criar/renomear a aba na planilha também!
 // ════════════════════════════════════════
 const TECNICOS = [
-  { nome: 'Glauber', senha: '123456', tel: '22999229134', email: 'glauber@rastreandogpsbr.com.br' },
-  { nome: 'Eberson', senha: '123456', tel: '21970622555', email: 'eberson@rastreandogpsbr.com.br' },
-  { nome: 'Jonas',   senha: '123456', tel: '21983799329', email: 'jonas@rastreandogpsbr.com.br' },
-  { nome: 'Mateus',  senha: '271659', tel: '',            email: 'mateus@rastreandogpsbr.com.br' },
+  { nome: 'Glauber', tel: '22999229134', email: 'glauber@rastreandogpsbr.com.br' },
+  { nome: 'Eberson', tel: '21970622555', email: 'eberson@rastreandogpsbr.com.br' },
+  { nome: 'Jonas',   tel: '21983799329', email: 'jonas@rastreandogpsbr.com.br' },
+  { nome: 'Mateus',  tel: '',            email: 'mateus@rastreandogpsbr.com.br' },
 ];
 
 // Mapa nome → telefone do técnico
@@ -1857,7 +1857,7 @@ const TECH_TEL = Object.fromEntries(TECNICOS.map(t => [t.nome, t.tel || '']));
 const TECH_EMAIL = Object.fromEntries(TECNICOS.map(t => [t.nome, t.email]));
 
 // Gerado automaticamente a partir de TECNICOS — não edite abaixo
-const TECH_CREDENTIALS = Object.fromEntries(TECNICOS.map(t => [t.nome, t.senha]));
+// 23/12/2026 (v210, dono): as senhas saíram do código (página pública). Só o Firebase confere a senha.
 const TECH_NAMES = TECNICOS.map(t => t.nome);
 const MONTHS = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const DAYS   = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -2280,21 +2280,15 @@ async function doLogin() {
     showTechScreen();
   }
 
-  // Firebase não carregou/indisponível — usa a senha local, como sempre funcionou
-  if (!auth) {
-    if (TECH_CREDENTIALS[user] === pass) { entrarComoTecnico(); return; }
-    err.style.display = 'block';
-    return;
-  }
+  // Firebase não carregou: sem ele não dá para conferir a senha (quem já estava logado continua dentro)
+  if (!auth) { showToast('Sem conexão. Confira a internet, feche e abra o aplicativo.', 'error'); return; }
 
   try {
     await auth.signInWithEmailAndPassword(email, pass);
     entrarComoTecnico();
   } catch (e) {
-    // Se o Firebase estiver fora do ar (sem internet, instabilidade), usa a senha antiga como reserva
-    if (e && (e.code === 'auth/network-request-failed' || e.code === 'auth/too-many-requests')) {
-      if (TECH_CREDENTIALS[user] === pass) { entrarComoTecnico(); return; }
-    }
+    if (e && e.code === 'auth/network-request-failed') { showToast('Sem conexão. Confira a internet e tente de novo.', 'error'); return; }
+    if (e && e.code === 'auth/too-many-requests') { showToast('Muitas tentativas. Espere alguns minutos e tente de novo.', 'error'); return; }
     err.style.display = 'block';
   }
 }
