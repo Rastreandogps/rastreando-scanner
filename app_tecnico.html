@@ -847,6 +847,8 @@
       </div>
       <div class="cal-grid" id="cal-grid"></div>
     </div>
+    <!-- 23/12/2026 (v209, dono): Minha rota = aplicativo de Rotas com o login do técnico (minha-rota.html). Em teste: só quem está em ROTA_NOVA_TECS -->
+    <div style="padding:0 20px;max-width:680px;margin:0 auto;"><button type="button" class="bt-minha-rota" onclick="abrirMinhaRota()" style="display:none;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 12px;padding:12px 14px;background:#1e3a8a;color:white;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;">🗺️ Minha rota do dia</button></div>
     <!-- Cards do dia selecionado -->
     <div class="cal-dia-topo" style="padding:0 20px;max-width:680px;margin:0 auto;display:flex;align-items:center;justify-content:flex-end;gap:6px;">
       <span style="font-size:11px;color:var(--muted);font-weight:600;margin-right:2px;">Ver como:</span>
@@ -858,6 +860,7 @@
 
   <div id="tech-tab-mapa" class="screen" style="padding:0;overflow:hidden;">
     <div style="padding:10px 14px;background:white;border-bottom:1px solid var(--border);">
+      <button type="button" class="bt-minha-rota" onclick="abrirMinhaRota()" style="display:none;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 8px;padding:12px 14px;background:#1e3a8a;color:white;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;">🗺️ Minha rota do dia</button>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
         <span id="map-timestamp-tech" style="font-size:12px;color:var(--muted);">Carregando na primeira visita...</span>
         <button onclick="recarregarMapaTecnico()" style="display:flex;align-items:center;gap:6px;padding:7px 14px;background:#10b981;color:white;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;"><svg viewBox='0 0 24 24' width='14' height='14' fill='none' stroke='white' stroke-width='2.5'><path d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/><path d='M3 3v5h5'/></svg> Atualizar mapa</button>
@@ -1779,7 +1782,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-22-v208-fila-editar';
+const BUILD_VERSION = '2026-12-23-v209-minha-rota';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -2398,6 +2401,7 @@ function showTechScreen() {
   // Registrar login silenciosamente
   registrarLogin(currentUser);
   document.getElementById('tech-header-name').textContent = currentUser;
+  pintarMinhaRota();
   _permVerValor = false;
   iniciarPermissoesTecnico(); // pode ou não ver o valor da instalação (gaveta Permissões do admin)
   showTechTab('calendar');
@@ -2427,6 +2431,14 @@ function showAdminScreen() {
   setTimeout(checkNovasOSFormulario, 2000);
 }
 
+/* v209: Minha rota do técnico. O antigo mapa continua igual enquanto o teste durar. */
+const ROTA_NOVA_TECS = ['Eberson', 'Mateus'];
+function pintarMinhaRota() { const on = currentRole === 'tech' && ROTA_NOVA_TECS.includes(currentUser); document.querySelectorAll('.bt-minha-rota').forEach(function(b) { b.style.display = on ? 'flex' : 'none'; }); }
+function abrirMinhaRota() {
+  const em = String((auth && auth.currentUser && auth.currentUser.email) || '').toLowerCase();
+  if (em !== String(TECH_EMAIL[currentUser] || '').toLowerCase()) { showToast('Para abrir a rota, toque em Sair e entre de novo com o seu nome.', 'error'); return; }
+  location.href = 'minha-rota.html';
+}
 function showTechTab(tab) {
   // Garantir overlay sumido
   const _ov = document.getElementById('destaque-overlay');

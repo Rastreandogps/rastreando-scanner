@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rotas</title>
+<meta name="theme-color" content="#1e3a8a">
+<link rel="manifest" href="rotas.webmanifest">
+<link rel="apple-touch-icon" href="rotas-180.png">
+<link rel="icon" href="rotas-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<!-- APLICATIVO DE ROTAS (15/12/2026, pedido do dono) — v1
+     Só para o ADMINISTRADOR. Mapa das OS do dia (uma cor por técnico), motos ao vivo, rota de cada técnico com o tempo
+     de trânsito (Google, pelo servidor) e o ⚖️ Encaixe. Não altera as OS, COM UMA EXCEÇÃO (v5, dono): a ordem do dia (1, 2, 3…) quando o dono arrasta e toca em Salvar esta ordem.
+     Fonte: as MESMAS OS do APP Técnico (Firestore rastreando-gps › ordens_servico, tempo real).
+     v17 (23/12/2026, dono): entra também o TÉCNICO, que só vê as OS e a moto dele e não muda nada (ordem, encaixe e raio são do dono).
+     A cópia rastreando-scanner/minha-rota.html é IDÊNTICA a este arquivo: fica no mesmo endereço do APP Técnico para o técnico entrar sem digitar senha.
+     Servidor: remocoesAdmin (geo_os, encaixe) e rastreamentoDesbloqueio (tecPosicoes, Publicação 323). -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f1f5f9;color:#0f172a}
+button{font:inherit;cursor:pointer}
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#172554,#1e3a8a)}
+.lbox{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.lbox h1{margin:0 0 4px;font-size:1.4rem}.lbox p{margin:0 0 14px;color:#64748b;font-size:.9rem}
+.lbox input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:10px;font-size:1rem;margin-bottom:10px}
+.bt{width:100%;padding:13px;border:0;border-radius:10px;background:#1e3a8a;color:#fff;font-weight:800;font-size:1rem}
+.bt:disabled{opacity:.6}.erro{color:#b91c1c;font-size:.88rem;min-height:1.2em;margin-top:8px}
+#app{display:none;height:100%;flex-direction:column}
+header{background:#1e3a8a;color:#fff;padding:9px 12px;display:flex;align-items:center;gap:8px;padding-top:calc(9px + env(safe-area-inset-top))}
+header b{font-size:1.05rem}header small{opacity:.85;font-size:.76rem;display:block}
+header .sp{flex:1}header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:.8rem;font-weight:700;white-space:nowrap}
+#dias{display:flex;align-items:center;gap:6px;background:#fff;padding:7px 10px;border-bottom:1px solid #e2e8f0}
+#dias button{border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:7px 12px;font-weight:800;color:#1e3a8a}
+#dias .hoje{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+#dias label{flex:1;position:relative;text-align:center;font-weight:800;font-size:.95rem;padding:7px 4px;border-radius:8px;background:#eff6ff;color:#1e3a8a}
+#dias label{cursor:pointer}
+#cal .cx{max-width:420px}
+.calt{display:flex;align-items:center;gap:8px;margin-bottom:8px}.calt b{flex:1;text-align:center;font-size:1.02rem;text-transform:capitalize}
+.calt button{border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:8px 14px;font-weight:800;color:#1e3a8a}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calg span{text-align:center;font-size:.7rem;font-weight:800;color:#64748b;padding:2px 0}
+.calg button{position:relative;border:1px solid #e2e8f0;background:#fff;border-radius:9px;padding:9px 0 13px;font-weight:700;font-size:.9rem;color:#0f172a}
+.calg button.hj{border-color:#1e3a8a;border-width:2px}.calg button.sel{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+.calg button i{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font-style:normal;font-size:.62rem;font-weight:800;background:#fde68a;color:#92400e;border-radius:999px;padding:0 5px;line-height:1.35}
+.calg button.sel i{background:#fff;color:#1e3a8a}
+#tecs{display:flex;gap:6px;overflow-x:auto;background:#fff;padding:7px 10px;border-bottom:1px solid #e2e8f0;scrollbar-width:none}
+#tecs::-webkit-scrollbar{display:none}
+.chip{flex:none;border:2px solid #e2e8f0;background:#fff;border-radius:999px;padding:6px 12px;font-weight:800;font-size:.82rem;color:#475569;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip.on{background:#0f172a;color:#fff;border-color:#0f172a}
+.chip small{font-weight:700;opacity:.75}
+#leg{display:flex;gap:12px;flex-wrap:wrap;background:#fff;padding:4px 12px 6px;border-bottom:1px solid #e2e8f0;font-size:.72rem;font-weight:700;color:#475569}
+#leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+#mapa{flex:1;min-height:120px;background:#e2e8f0;z-index:0}
+#painel{background:#fff;border-top:1px solid #cbd5e1;max-height:46%;display:flex;flex-direction:column;box-shadow:0 -4px 14px rgba(15,23,42,.08)}
+#painel.fechado{display:none}
+#abrir-lista{display:none;position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:800;border:0;border-radius:999px;padding:11px 18px;background:#0f172a;color:#fff;font-weight:800;font-size:.88rem;box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap}
+main.lista-fechada #abrir-lista{display:block}
+#app.cheio #dias,#app.cheio #tecs,#app.cheio #leg{display:none}
+#bt-cheio{position:absolute;right:10px;top:10px;z-index:800;border:0;border-radius:10px;width:40px;height:40px;background:#fff;color:#0f172a;font-size:1.1rem;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#pn-top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #f1f5f9}
+#pn-top b{flex:1;font-size:.9rem}
+#pn-top button{border:0;border-radius:8px;padding:7px 10px;font-weight:800;font-size:.8rem;background:#eff6ff;color:#1e3a8a}
+#pn-top .enc{background:#fef3c7;color:#92400e}
+#lista{overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 10px calc(10px + env(safe-area-inset-bottom))}
+.grp{margin:8px 0 2px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:.9rem}
+.grp i{width:12px;height:12px;border-radius:50%}
+.grp small{font-weight:600;color:#64748b;flex:1}
+.grp button{border:0;border-radius:8px;padding:6px 9px;font-weight:800;font-size:.76rem;background:#ecfdf5;color:#047857}
+.grp button:disabled{opacity:.6}
+.grp button.sug{background:#ede9fe;color:#5b21b6}
+.moto{font-size:.78rem;color:#475569;margin:0 0 4px 20px;cursor:pointer}
+.motop{cursor:pointer}
+.popd .acts a{flex:1 1 22%}
+.it{display:flex;gap:9px;align-items:flex-start;padding:8px 6px;border-radius:10px;border:1px solid #e2e8f0;margin:4px 0;background:#fff;width:100%;text-align:left}
+.it.feita{opacity:.55}
+.it .n{flex:none;width:26px;height:26px;border-radius:50%;color:#fff;font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center}
+.it .tx{flex:1;min-width:0}
+.it .nm{font-weight:800;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .sb{font-size:.76rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-block;border-radius:999px;padding:1px 7px;font-size:.7rem;font-weight:800;margin-right:4px}
+.hr{background:#fffbeb;color:#b45309;border:1px solid #fde68a}
+.tp{color:#fff}
+.sl{background:#fee2e2;color:#b91c1c}
+.perna{font-size:.76rem;color:#475569;margin:0 0 0 18px;padding:1px 0 1px 14px;border-left:3px dotted #cbd5e1}
+.perna b{color:#0f172a}
+.vazio{text-align:center;color:#64748b;padding:26px 10px;font-size:.92rem}
+.pino{position:relative;width:34px;height:34px}
+.pino .b{width:30px;height:30px;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:800;font-size:.82rem;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45);margin:2px}
+.pino.feita .b{filter:grayscale(1);opacity:.75}
+.pino .rot{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.pino .vivo{position:absolute;left:-7px;top:-8px;font-size:13px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.pino .tipo{position:absolute;right:-2px;top:-2px;width:12px;height:12px;border-radius:50%;border:2px solid #fff}
+.motop{position:relative;width:46px;height:46px}
+.motop img{width:46px;height:46px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.motop .rot{position:absolute;top:-14px;left:50%;transform:translateX(-50%);color:#fff;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:6px;white-space:nowrap}
+.motop.off img{opacity:.55}
+.ovl{position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.55);display:none;align-items:flex-end;justify-content:center}
+.ovl.on{display:flex}
+.cx{background:#fff;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));width:100%;max-width:520px;max-height:88%;overflow:auto}
+.cx h3{margin:0 0 2px;font-size:1.08rem}.cx .sub{color:#64748b;font-size:.84rem;margin:2px 0}
+.cx .ln{padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:.9rem}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts a,.acts button{flex:1 1 30%;text-align:center;text-decoration:none;border:0;border-radius:10px;padding:11px 8px;font-weight:800;font-size:.86rem;background:#eff6ff;color:#1e3a8a}
+.acts .zap{background:#dcfce7;color:#166534}.acts .enc{background:#fef3c7;color:#92400e}.acts .x{background:#f1f5f9;color:#475569;flex-basis:100%}
+.cx select,.cx input[type=number]{width:100%;padding:10px;border:2px solid #e2e8f0;border-radius:10px;font-size:.92rem;margin:4px 0 8px;background:#fff}
+.cx label{font-weight:800;font-size:.82rem;color:#334155}
+.du{display:flex;gap:10px}.du div{flex:1}
+#enc-res .ok{background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;border-radius:10px;padding:10px;font-weight:800;margin-top:8px}
+#enc-res .nao{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px;font-weight:800;margin-top:8px}
+.leaflet-popup-content{margin:10px 12px}
+.popd{font-size:.8rem;line-height:1.3;min-width:220px}
+/* v13 (22/12/2026, dono): raio de aviso da OS */
+.raiox{margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0}
+.raiox .rt{font-size:.76rem;font-weight:700;color:#334155;margin-bottom:6px}
+.raiox .rb{display:flex;flex-wrap:wrap;gap:6px}
+.raiox .rb button{flex:1 1 20%;min-height:40px;border:1.5px solid #cbd5e1;background:#fff;color:#1e3a8a;border-radius:8px;font-size:.78rem;font-weight:700;cursor:pointer}
+.raiox .rb button.on{background:#c2410c;border-color:#c2410c;color:#fff}
+.raiox .rb button.tira{color:#b91c1c;border-color:#fecaca}
+.raiox .rs{font-size:.74rem;color:#475569;margin-top:6px;line-height:1.35}
+.raiox .rtec{width:100%;min-height:42px;margin-top:8px;border:1.5px solid #cbd5e1;background:#fff;color:#1e3a8a;border-radius:8px;font-size:.78rem;font-weight:700;cursor:pointer}
+.raiox .rtec.on{background:#166534;border-color:#166534;color:#fff}
+.popd h3{margin:0 18px 2px 0;font-size:.95rem}
+.popd .sub{margin:0 0 2px}
+.popd .ln{padding:4px 0;border-bottom:1px solid #f1f5f9;font-size:.8rem}
+.popd .ln.obs{max-height:4.2em;overflow:auto;color:#475569;font-size:.74rem}
+.popd .acts{gap:6px;margin-top:8px}
+.popd .acts a,.popd .acts button{padding:8px 6px;font-size:.76rem;border-radius:8px;color:#1e3a8a}
+.popd .acts .zap{color:#166534}.popd .acts .enc{color:#92400e}
+.it{cursor:pointer;user-select:none;-webkit-user-select:none}
+.it .pega{flex:none;align-self:center;color:#94a3b8;font-size:1.15rem;padding:6px 2px 6px 0;cursor:grab;touch-action:none}
+.it{touch-action:pan-y}
+#lista.arr .perna,#lista.arr .simbar,#lista.arr .moto{display:none}
+#lista.arr .it{transition:none}
+.it.arr{will-change:transform;pointer-events:none;opacity:.95;box-shadow:0 8px 22px rgba(15,23,42,.28);border-color:#1e3a8a;background:#eff6ff;position:relative;z-index:5}
+body.arrastando,body.arrastando *{cursor:grabbing!important}
+.simbar{display:flex;gap:6px;align-items:center;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:7px 8px;margin:4px 0;font-size:.78rem;font-weight:700;color:#92400e}
+.simbar span{flex:1}.simbar button{border:0;border-radius:8px;padding:8px 10px;font-weight:800;font-size:.78rem}
+.simbar .sv{background:#1e3a8a;color:#fff}.simbar .df{background:#fff;color:#475569;border:1px solid #cbd5e1}
+#toast{position:fixed;left:50%;bottom:22px;text-align:center;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;font-weight:700;z-index:9999;display:none;max-width:90%}
+@media (min-width:900px){
+  main{flex-direction:row-reverse}
+  #painel{max-height:none;width:400px;border-top:0;border-right:1px solid #cbd5e1}
+  .ovl{align-items:center}.cx{border-radius:18px}
+}
+body.tec #tecs,body.tec .enc,body.tec .sug,body.tec .pega,body.tec #leg span:last-child,body.tec header .inst{display:none!important}
+</style>
+</head>
+<body>
+<div id="login"><div class="lbox">
+  <h1>🗺️ Rotas</h1><p>Rastreando GPS</p>
+  <input type="text" id="lg-user" placeholder="Login (seu nome ou admin)" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+  <input type="password" id="lg-senha" placeholder="Senha" autocomplete="current-password">
+  <button class="bt" id="lg-entrar">Entrar</button><div class="erro" id="lg-erro"></div>
+  <button class="bt inst" data-inst style="background:#0f172a;margin-top:6px">⬇️ Instalar o aplicativo</button>
+</div></div>
+
+<div id="app">
+  <header><div><b>Rotas</b><small id="hd-sub">…</small></div><span class="sp"></span><button data-inst class="inst">⬇️ Instalar</button><button id="hd-atualizar">↻</button><button id="hd-sair">Sair</button></header>
+  <div id="dias"><button id="d-ant" aria-label="Dia anterior">◀</button><label id="d-lab" role="button" title="Abrir o calendário">📅 <span id="d-txt">Hoje</span></label><button id="d-prox" aria-label="Próximo dia">▶</button><button id="d-hoje" class="hoje">Hoje</button></div>
+  <div id="tecs"></div>
+  <div id="leg"><span><i style="background:#10b981"></i>Instalação</span><span><i style="background:#f59e0b"></i>Manutenção</span><span><i style="background:#ef4444"></i>Remoção</span><span><i style="background:#8b5cf6"></i>Substituição</span><span style="color:#94a3b8">· linha e pontinho = técnico</span></div>
+  <main>
+    <div id="mapa"></div>
+    <button id="abrir-lista">▲ Mostrar a lista</button>
+    <button id="bt-cheio" title="Mapa em tela cheia (esconde as barras e a lista)">⤢</button>
+    <div id="painel">
+      <div id="pn-top"><b id="pn-tit">Ordens do dia</b><button class="enc" id="pn-enc">⚖️ Encaixe</button><button id="pn-fechar" title="Recolher a lista e aumentar o mapa">▼ Recolher</button></div>
+      <div id="lista"></div>
+    </div>
+  </main>
+</div>
+
+<div id="det" class="ovl"><div class="cx" id="det-cx"></div></div>
+<div id="enc" class="ovl"><div class="cx">
+  <h3>⚖️ Encaixe</h3><div class="sub">Vê se dá para encaixar uma OS entre duas, com o trânsito do Google. Não muda nada nas OS.</div>
+  <label>Antes (já marcada)</label><select id="enc-a"></select>
+  <label>Quem você quer encaixar</label><select id="enc-x"></select>
+  <label>Depois (já marcada)</label><select id="enc-b"></select>
+  <div class="du"><div><label>Serviço da de antes (min)</label><input type="number" id="enc-da" min="5" max="480"></div><div><label>Serviço do encaixe (min)</label><input type="number" id="enc-dx" min="5" max="480"></div></div>
+  <button class="bt" id="enc-ok">Calcular</button>
+  <div id="enc-res"></div>
+  <div class="acts"><button class="x" id="enc-x-fechar">Fechar</button></div>
+</div></div>
+<div id="cal" class="ovl"><div class="cx"><div class="calt"><button id="cal-ant" aria-label="Mês anterior">◀</button><b id="cal-tit"></b><button id="cal-prox" aria-label="Próximo mês">▶</button></div><div class="calg" id="cal-g"></div><div class="sub" style="margin-top:8px">O número amarelo é a quantidade de OS marcadas no dia.</div><div class="acts"><button class="x" id="cal-fechar">Fechar</button></div></div></div>
+<div id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+const VERSAO = '2026-12-23-v17-tecnico';
+const URL_SRV = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/remocoesAdmin';
+const URL_DESB = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/rastreamentoDesbloqueio';
+const APP_TEC = 'https://rastreandogps.github.io/rastreando-scanner/app_tecnico.html';
+const ICV = 'https://gps.rastreandogpsbr.com.br/icv/';
+const ADMIN_EMAIL = 'admin@rastreandogpsbr.com.br';
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwz_nGoYBkWlEP2AGi6wflteT3QLwM7BJ0MOFLRXMuqj0ww2kA-pQ2PcfQA3JWvZbdP/exec'; // Planilha do APP Técnico (só para gravar a ordem do dia, igual ao APP Técnico)
+const GM_CHAVE = 'AIzaSyCJqHbTiW6ve7X4uVV9p29ngWvh0iw_qoI';
+const TECNICOS = ['Eberson', 'Jonas', 'Glauber', 'Mateus'];
+const CORES = { Glauber: '#3b82f6', Eberson: '#ef4444', Jonas: '#10b981', Mateus: '#7c3aed' };
+const ENC_DUR = { 'Instalação': 60, 'Remoção': 30, 'Retirada': 30, 'Manutenção': 45 };
+firebase.initializeApp({
+  apiKey: "AIzaSyCnWCqWOBgk5D4d3KmDM-XiIxEoMojRyd8",
+  authDomain: "rastreando-gps.firebaseapp.com",
+  projectId: "rastreando-gps",
+  storageBucket: "rastreando-gps.firebasestorage.app",
+  messagingSenderId: "481162335739",
+  appId: "1:481162335739:web:fe3d91aaa33749a9f3e75e"
+});
+const auth = firebase.auth();
+let verValor = false, unsubPerm = null;
+let TEC = ''; /* v17: nome do técnico logado; vazio = administrador */
+const DENTRO_APP = /github\.io$/.test(location.hostname); /* aberto pelo APP Técnico: o login é o mesmo, então aqui nunca se sai da conta */
+const ACAO_TEC = { geo_os: 'tec_geo', encaixe: 'tec_transito', moto: 'tec_moto' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const p2 = (n) => String(n).padStart(2, '0');
+const corTec = (t) => CORES[t] || '#64748b';
+function corTipo(tipo) { const t = String(tipo || '').toLowerCase(); if (t.includes('manut')) return '#f59e0b'; if (t.includes('remo') || t.includes('retir')) return '#ef4444'; if (t.includes('substitu')) return '#8b5cf6'; return '#10b981'; }
+const durDe = (o) => { const t = String((o && o.tipo) || ''); return ENC_DUR[t] != null ? ENC_DUR[t] : 45; };
+const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '?';
+const telDe = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+function somaDia(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+function diaTxt(d) { const h = hojeSP(); const x = new Date(d + 'T12:00:00Z'); const sem = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][x.getUTCDay()]; const b = sem + ', ' + p2(x.getUTCDate()) + '/' + p2(x.getUTCMonth() + 1); return d === h ? 'Hoje · ' + b : d === somaDia(h, 1) ? 'Amanhã · ' + b : d === somaDia(h, -1) ? 'Ontem · ' + b : b; }
+const msDe = (dia, hora) => Date.parse(dia + 'T' + hora + ':00-03:00');
+const hm = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+function dist(a, b) { const R = 6371, r = Math.PI / 180, dl = (b[0]-a[0])*r, dn = (b[1]-a[1])*r, x = Math.sin(dl/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2; return 2 * R * Math.asin(Math.sqrt(x)); }
+const kmTxt = (k) => (Math.round(k * 10) / 10).toFixed(1).replace('.', ',') + ' km';
+const durTxt = (m) => m >= 60 ? Math.floor(m / 60) + 'h' + p2(m % 60) : m + ' min';
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.style.display = 'none'; }, t.length > 60 ? 7000 : 3400); }
+
+let todas = [], dia = hojeSP(), filtro = 'todos', geo = {}, geoPedindo = false, motos = [], trans = {}, transPedindo = {};
+let mapa = null, marc = {}, marcMotos = {}, linhas = {}, linhaCache = {}, enquadrar = true, unsub = null, timerMotos = null, db = null;
+
+async function srv(dados) {
+  if (TEC) { if (!ACAO_TEC[dados.acao]) throw new Error('Só o administrador.'); dados = Object.assign({}, dados, { acao: ACAO_TEC[dados.acao] }); }
+  const u = auth.currentUser; if (!u) throw new Error('Entre de novo.');
+  const r = await fetch(URL_SRV, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: Object.assign({ token: await u.getIdToken() }, dados) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error((j.error && j.error.message) || 'Não consegui falar com o servidor.');
+  return j.result;
+}
+
+/* ---------- instalar ---------- */
+let instEv = null;
+const instalado = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+function instPintar() { document.querySelectorAll('[data-inst]').forEach((b) => { b.style.display = instalado() ? 'none' : ''; }); }
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instEv = e; instPintar(); });
+window.addEventListener('appinstalled', () => { instEv = null; toast('Aplicativo instalado ✅'); document.querySelectorAll('[data-inst]').forEach((b) => { b.style.display = 'none'; }); });
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-inst]'); if (!b) return;
+  if (instEv) { instEv.prompt(); try { await instEv.userChoice; } catch (e) {} instEv = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios ? 'No iPhone: abra no Safari, toque no botão Compartilhar (quadrado com a seta) e depois em "Adicionar à Tela de Início".' : 'Abra este link no Chrome, toque nos 3 pontinhos (⋮) lá em cima e escolha "Instalar aplicativo" ou "Adicionar à tela inicial".');
+});
+instPintar();
+
+/* ---------- login (só o administrador) ---------- */
+$('lg-entrar').onclick = async () => {
+  let u = $('lg-user').value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/@.*$/, '').replace(/[^a-z]/g, '');
+  if (u === 'administrador' || u === 'adm' || !u) u = 'admin';
+  const s = $('lg-senha').value, b = $('lg-entrar');
+  if (!s) { $('lg-erro').textContent = 'Digite a senha.'; return; }
+  b.disabled = true; $('lg-erro').textContent = '';
+  try { await auth.signInWithEmailAndPassword(u + '@rastreandogpsbr.com.br', s); $('lg-senha').value = ''; }
+  catch (e) { $('lg-erro').textContent = 'Login ou senha não conferem.'; }
+  b.disabled = false;
+};
+$('lg-senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lg-entrar').click(); });
+$('hd-sair').onclick = () => { if (DENTRO_APP) location.href = 'app_tecnico.html'; else auth.signOut(); };
+if (DENTRO_APP) { $('hd-sair').textContent = '← APP Técnico'; const mf = document.querySelector('link[rel=manifest]'); if (mf) mf.remove(); }
+auth.onAuthStateChanged((u) => {
+  const em = String((u && u.email) || '').toLowerCase();
+  TEC = u && em !== ADMIN_EMAIL ? TECNICOS.find((t) => t.toLowerCase() + '@rastreandogpsbr.com.br' === em) || '' : '';
+  todas = []; motos = []; Object.keys(sim).forEach((k) => delete sim[k]);
+  if (u && em !== ADMIN_EMAIL && !TEC) { $('lg-erro').textContent = 'Este login não tem acesso às rotas.'; if (!DENTRO_APP) auth.signOut(); $('login').style.display = 'flex'; $('app').style.display = 'none'; return; }
+  document.body.classList.toggle('tec', !!TEC); filtro = TEC || 'todos'; enquadrar = true;
+  document.querySelector('header b').textContent = TEC ? 'Minha rota' : 'Rotas';
+  $('login').style.display = u ? 'none' : 'flex'; $('app').style.display = u ? 'flex' : 'none';
+  if (unsub) { try { unsub(); } catch (e) {} unsub = null; }
+  if (timerMotos) { clearInterval(timerMotos); timerMotos = null; }
+  if (!u) { todas = []; return; }
+  iniciarMapa(); ouvir(); motosBuscar(); raiosBuscar();
+  let nT = 0; timerMotos = setInterval(() => { if (document.hidden) return; motosBuscar(); if (++nT % 6 === 0) raiosBuscar(); }, 10000);
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && auth.currentUser) { motosBuscar(); raiosBuscar(); } });
+
+/* ---------- OS: as mesmas do APP Técnico, em tempo real (só leitura) ---------- */
+function osDe(doc) {
+  const d = doc.data() || {}, obs = String(d.obs || '');
+  let data = String(d.data || '').trim(); const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(data); if (m) data = m[3] + '-' + m[2] + '-' + m[1];
+  let hora = (/\[H:(\d{1,2}:\d{2})\]/.exec(obs) || [])[1] || ''; if (hora && hora.length === 4) hora = '0' + hora;
+  return { id: doc.id, tecnico: String(d.tecnico || '').trim(), nome: d.nome || '', telefone: d.telefone || '', endereco: String(d.endereco || '').trim(), tipo: d.tipo || '', data, veiculo: d.veiculo || '',
+    status: d.status || 'ativo', hora, periodo: (/\[P:(manha|tarde)\]/.exec(obs) || [])[1] || '', obs: obs.replace(/\s*\[[A-Z]{1,4}:[^\]]*\]\s*/g, ' ').trim(), ordemDia: Number(d.ordemDia) || 0,
+    obsCru: obs, nota: d.notaTecnico || '', valor: d.valorInstalacao || '', bag: (d.bagulho && d.bagulho.em) ? d.bagulho : null };
+}
+function ouvir() {
+  db = db || firebase.firestore();
+  $('hd-sub').textContent = 'Carregando as ordens…';
+  if (unsubPerm) { try { unsubPerm(); } catch (e) {} unsubPerm = null; } verValor = false;
+  if (TEC) unsubPerm = db.collection('configuracoes').doc('permissoesTecnico').onSnapshot((s) => { verValor = !!(s.exists && (s.data() || {}).verValor); }, () => {}); /* a mesma permissão do APP Técnico */
+  unsub = (TEC ? db.collection('ordens_servico').where('tecnico', '==', TEC) : db.collection('ordens_servico')).onSnapshot((s) => { todas = s.docs.map(osDe); desenhar(); },
+    (e) => { console.warn('[rotas] OS', e); $('hd-sub').textContent = '⚠️ ' + (e && e.code === 'permission-denied' ? 'Sem permissão para ler as OS. Saia e entre de novo.' : 'Não consegui ler as OS.'); });
+}
+const horaOrd = (a, b) => (a.hora || (a.periodo === 'manha' ? '11:59' : a.periodo === 'tarde' ? '17:59' : '99:99')).localeCompare(b.hora || (b.periodo === 'manha' ? '11:59' : b.periodo === 'tarde' ? '17:59' : '99:99')) || (a.ordemDia - b.ordemDia) || String(a.nome).localeCompare(String(b.nome));
+/* v4: mesma ordem do APP Técnico — quem tem a ordem do dia (1, 2, 3…) vem primeiro, nessa ordem; o resto pelo horário */
+const ordem = (a, b) => (a.ordemDia > 0 && b.ordemDia > 0) ? (a.ordemDia - b.ordemDia || horaOrd(a, b)) : a.ordemDia > 0 ? -1 : b.ordemDia > 0 ? 1 : horaOrd(a, b);
+/* v5 (dono): arrastar muda a ordem só na tela (simulação) até tocar em "Salvar esta ordem" */
+const sim = {}; let arrastando = false;
+function doDia() {
+  const l = todas.filter((o) => o.data === dia && (!o.bag || o.bag.agenda === true) && o.status !== 'cancelado').sort(ordem), g = {};
+  l.forEach((o) => { (g[tecDe(o)] = g[tecDe(o)] || []).push(o); });
+  Object.keys(g).forEach((t) => { const sq = sim[dia + '|' + t]; if (!sq) return; const real = g[t].map((o) => o.id).join(',');
+    g[t].sort((a, b) => { const ia = sq.indexOf(a.id), ib = sq.indexOf(b.id); return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib); });
+    if (g[t].map((o) => o.id).join(',') === real) delete sim[dia + '|' + t]; });
+  return [].concat.apply([], Object.keys(g).map((t) => g[t]));
+}
+const tecDe = (o) => o.tecnico || '-';
+const visiveis = (l) => filtro === 'todos' ? l : l.filter((o) => tecDe(o) === filtro);
+const feita = (o) => o.status === 'concluido';
+const ehVivo = (e) => /compartilhar\.html\?c=/.test(String(e || ''));
+
+/* ---------- endereços → mapa (Google pelo servidor, com cache) ---------- */
+try { const g = JSON.parse(localStorage.getItem('rotas_geo') || '{}'); Object.keys(g).forEach((k) => { if (g[k] && Date.now() - (g[k].em || 0) < 7 * 864e5) geo[k] = g[k]; }); } catch (e) {}
+function geoSalvar() { try { const o = {}; Object.keys(geo).forEach((k) => { if (geo[k] && !ehVivo(k) && isFinite(geo[k].lat)) o[k] = geo[k]; }); localStorage.setItem('rotas_geo', JSON.stringify(o)); } catch (e) {} }
+async function geoBuscar(lista, forcar) {
+  if (geoPedindo) return;
+  lista.forEach((o) => { const g = geo[o.endereco]; if (o.endereco && g && g.nada && !soCoord(o.endereco) && !coordDe(o.obsCru)) livreBuscar(o.endereco); });
+  const pedir = Array.from(new Set(lista.map((o) => o.endereco).filter((e) => e && !soCoord(e) && (geo[e] === undefined || (forcar && ehVivo(e)))))).slice(0, 60);
+  if (!pedir.length) return;
+  geoPedindo = true;
+  try {
+    const r = await srv({ acao: 'geo_os', enderecos: pedir }), g = (r && r.geo) || {};
+    pedir.forEach((e) => { const x = g[e]; geo[e] = x && isFinite(x.lat) && isFinite(x.lng) ? { lat: Number(x.lat), lng: Number(x.lng), nivel: x.nivel || '', fonte: x.fonte || '', em: Date.now(), quando: x.quando || null, online: x.online, kmh: Number(x.kmh) || 0, veiculo: x.veiculo || '' } : { nada: true, em: Date.now() }; });
+    geoSalvar();
+  } catch (e) { console.warn('[rotas] geo', e && e.message); pedir.forEach((e2) => { if (geo[e2] === undefined) geo[e2] = null; }); setTimeout(() => { pedir.forEach((e2) => { if (geo[e2] === null) delete geo[e2]; }); }, 30000); }
+  finally { geoPedindo = false; desenhar(); }
+}
+/* v2: endereço que já é coordenada ("-22.82, -43.06" ou link do Maps com ?q=lat,lng) entra direto; se o Google não achar o texto, vale o link 📍 da observação e, por último, o mapa gratuito (aproximado) */
+function coordDe(t) { const m = /(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/.exec(String(t || '')); if (!m) return null; const lat = Number(m[1]), lng = Number(m[2]); return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null; }
+const soCoord = (e) => /^\s*-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}\s*$/.test(e) || (/^https?:\/\/\S+$/i.test(e) && !ehVivo(e) && !!coordDe(e));
+/* v8 (dono): OS com link ao vivo — 📡 no pino, estado do veículo e posição atualizada sozinha a cada minuto */
+function quandoTxt(ms) { if (!ms) return ''; const d = new Date(ms), f = (o) => new Intl.DateTimeFormat('pt-BR', Object.assign({ timeZone: 'America/Sao_Paulo' }, o)).format(d); return (hojeSP() === new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d) ? '' : f({ day: '2-digit', month: '2-digit' }) + ' ') + f({ hour: '2-digit', minute: '2-digit' }); }
+function vivoTxt(g) { if (!g || g.fonte !== 'veiculo') return ''; if (g.online === undefined) return '📡 ao vivo'; return g.online ? (g.kmh >= 5 ? '🔵 andando a ' + g.kmh + ' km/h' : '🟢 parado' + (g.quando ? ' desde ' + quandoTxt(g.quando) : '')) : '⚫ sem conexão' + (g.quando ? ' · última posição ' + quandoTxt(g.quando) : ''); }
+setInterval(() => { if (!document.hidden && auth.currentUser && !arrastando && doDia().some((o) => ehVivo(o.endereco))) geoBuscar(doDia(), true); }, 60000);
+const posDe = (o) => {
+  if (o.endereco && soCoord(o.endereco)) return Object.assign({ nivel: 'exato', fonte: 'coord' }, coordDe(o.endereco));
+  const g = geo[o.endereco]; if (g && isFinite(g.lat)) return g;
+  const c = o.endereco && g && g.nada ? coordDe(o.obsCru) : null; if (c) return Object.assign({ nivel: 'exato', fonte: 'obs' }, c);
+  const n = o.endereco ? geoLivre[o.endereco] : null; return n && isFinite(n.lat) ? n : null;
+};
+const geoLivre = {}; let livreFila = Promise.resolve();
+function livreBuscar(e) { if (geoLivre[e] !== undefined) return; geoLivre[e] = null;
+  livreFila = livreFila.then(async () => { try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=' + encodeURIComponent(e.replace(/\([^)]*\)/g, ' ') + ', Rio de Janeiro, Brasil')); const j = await r.json();
+      if (j && j[0]) { geoLivre[e] = { lat: Number(j[0].lat), lng: Number(j[0].lon), nivel: 'bairro', fonte: 'livre' }; desenhar(); } } catch (er) {} await new Promise((ok) => setTimeout(ok, 1100)); }); }
+
+/* ---------- v13 (22/12/2026, dono): raio de aviso da OS ----------
+   Toque no número da OS e escolha um raio. Quando a moto do técnico daquela OS entra no raio, o servidor avisa no Telegram
+   (rastreamento-tec-raio.js, Publicação 340). Vale no dia da OS; trocar o raio arma o aviso de novo. */
+const RAIOS_OPC = [500, 1000, 2000, 3000];
+let raios = {}, circ = {}, raiosSemMoto = [], raiosSemTg = [];
+const raioTxt = (m) => (m >= 1000 ? String(Math.round(m / 100) / 10).replace('.', ',') + ' km' : m + ' m');
+async function raiosBuscar() {
+  if (TEC || !auth.currentUser || raiosBuscar.b) return; raiosBuscar.b = true;
+  try { const r = await srv({ acao: 'raio_lista' }); raios = {}; (r.raios || []).forEach((x) => { raios[x.id] = x; }); raiosSemMoto = r.semMoto || []; raiosSemTg = r.semTelegram || []; raiosDesenhar(); } catch (e) { /* segue com o que tem */ }
+  raiosBuscar.b = false;
+}
+function raiosDesenhar() {
+  if (!mapa) return;
+  Object.keys(circ).forEach((k) => { if (!raios[k] || !marc[k]) { circ[k].remove(); delete circ[k]; } });
+  Object.keys(raios).forEach((k) => {
+    const x = raios[k]; if (!marc[k]) return;
+    const est = { radius: x.raioM, color: (x.avisos || 0) >= 2 ? '#15803d' : '#c2410c', weight: 2, dashArray: (x.avisos || 0) >= 2 ? null : '6 6', fillColor: (x.avisos || 0) >= 2 ? '#22c55e' : '#fb923c', fillOpacity: .12, interactive: false };
+    if (!circ[k]) circ[k] = L.circle([x.lat, x.lon], est).addTo(mapa); else { circ[k].setLatLng([x.lat, x.lon]); circ[k].setRadius(x.raioM); circ[k].setStyle(est); }
+  });
+}
+function raioHtml(o, g) {
+  if (TEC || !g || feita(o) || !o.data || o.data < hojeSP()) return '';
+  const x = raios[o.id], tec = tecDe(o);
+  return '<div class="raiox"><div class="rt">🔔 Avisar no Telegram quando ' + esc(primeiro(tec)) + ' chegar perto</div><div class="rb">' +
+    RAIOS_OPC.map((m) => '<button type="button" class="' + (x && x.raioM === m ? 'on' : '') + '" data-raio="' + esc(o.id) + '" data-m="' + m + '">' + raioTxt(m) + '</button>').join('') +
+    (x ? '<button type="button" class="tira" data-raio="' + esc(o.id) + '" data-m="0">Tirar</button>' : '') + '</div>' +
+    (x ? '<div class="rs">' + (x.avisadoMs ? '✅ Aviso ' + (x.avisos || 1) + ' de 2 às ' + hm(x.avisadoMs) + ' (estava a ' + raioTxt(x.distM || 0) + '). ' + ((x.avisos || 1) < 2 ? 'Avisa mais uma vez se ele sair e voltar, e a cerca some.' : 'Toque num raio para armar de novo.') : 'Raio de ' + raioTxt(x.raioM) + ' armado. Avisa ao entrar e, se ele sair e voltar, mais uma vez. Depois some.') +
+      (raiosSemMoto.includes(tec) ? '<br>⚠️ ' + esc(tec) + ' está sem rastreador vinculado: o aviso não tem como sair.' : '') + '</div>' +
+      /* v14 (dono): avisar também o técnico da OS ("tem uma OS perto de você" + APP Técnico), pelo robô do técnico no Telegram */
+      '<button type="button" class="rtec' + (x.avisarTecnico ? ' on' : '') + '" data-raiotec="' + esc(o.id) + '" data-on="' + (x.avisarTecnico ? '0' : '1') + '">📲 Avisar também o ' + esc(primeiro(tec)) + ': ' + (x.avisarTecnico ? 'LIGADO' : 'desligado') + '</button>' +
+      (x.avisarTecnico && raiosSemTg.includes(tec) ? '<div class="rs">⚠️ ' + esc(tec) + ' não está no robô do técnico (Telegram): ele não vai receber.</div>' : '') : '') + '</div>';
+}
+async function raioMudar(id, m) {
+  const o = todas.find((x) => x.id === id); if (!o) return;
+  const g = posDe(o); if (!g) { toast('Esta OS está sem ponto no mapa.'); return; }
+  try {
+    if (!m) { await srv({ acao: 'raio_del', id }); delete raios[id]; toast('Raio tirado.'); }
+    else {
+      const r = await srv({ acao: 'raio_set', id, lat: g.lat, lon: g.lng, raioM: m, tecnico: tecDe(o), nome: o.nome || '', endereco: ehVivo(o.endereco) ? '' : (o.endereco || ''), dia: o.data, avisarTecnico: !!(raios[id] && raios[id].avisarTecnico) });
+      raios[id] = r; if (r.temMoto === false && !raiosSemMoto.includes(r.tecnico)) raiosSemMoto.push(r.tecnico);
+      toast(r.temMoto === false ? 'Raio marcado, mas ' + r.tecnico + ' está sem rastreador vinculado: o aviso não sai.' : 'Raio de ' + raioTxt(m) + ' armado. O Telegram avisa quando ' + primeiro(r.tecnico) + ' entrar.');
+    }
+  } catch (e) { toast(e.message || 'Não consegui salvar o raio.'); return; }
+  raiosDesenhar(); detAbrir(id);
+}
+async function raioTec(id, ligar) {
+  try { const r = await srv({ acao: 'raio_tec', id, ligar }); raios[id] = r; if (r.temTelegram === false && !raiosSemTg.includes(r.tecnico)) raiosSemTg.push(r.tecnico);
+    toast(!ligar ? 'Só você recebe o aviso.' : r.temTelegram === false ? r.tecnico + ' não está no robô do técnico (Telegram): ele não vai receber.' : primeiro(r.tecnico) + ' também vai ser avisado, pelo robô do técnico.'); }
+  catch (e) { toast(e.message || 'Não consegui salvar.'); return; }
+  detAbrir(id);
+}
+document.addEventListener('click', (ev) => { const t = ev.target.closest('[data-raiotec]'); if (t) { ev.preventDefault(); t.disabled = true; raioTec(t.dataset.raiotec, t.dataset.on === '1'); return; }
+  const b = ev.target.closest('[data-raio]'); if (!b) return; ev.preventDefault(); b.disabled = true; raioMudar(b.dataset.raio, Number(b.dataset.m) || 0); });
+
+/* ---------- motos dos técnicos (ao vivo) ---------- */
+async function motosBuscar() {
+  const u = auth.currentUser; if (!u || motosBuscar.b) return; motosBuscar.b = true;
+  try {
+    const r = TEC ? { ok: true } : await fetch(URL_DESB, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'tecPosicoes', idToken: await u.getIdToken() }) });
+    const j = TEC ? await srv({ acao: 'moto' }) : await r.json().catch(() => ({}));
+    if (r.ok) { motos = (j.tecnicos || []).filter((t) => t.pos && isFinite(t.pos.lat)); motosDesenhar(); if (mapa) linhasDesenhar(visiveis(doDia())); listaDesenhar(); }
+  } catch (e) { /* segue com a última */ } finally { motosBuscar.b = false; }
+}
+function motosDesenhar() {
+  if (!mapa) return; const v = {};
+  motos.forEach((t) => {
+    if (filtro !== 'todos' && t.tecnico !== filtro) return;
+    v[t.tecnico] = 1;
+    const ic = L.divIcon({ className: '', iconSize: [46, 46], iconAnchor: [23, 23], html: '<div class="motop' + (t.online ? '' : ' off') + '"><div class="rot" style="background:' + corTec(t.tecnico) + '">🏍 ' + esc(t.tecnico) + (t.pos.kmh >= 5 ? ' · ' + t.pos.kmh + ' km/h' : '') + '</div><img src="' + ICV + (/^[a-z]+$/.test(t.icone || '') ? t.icone : 'moto') + '-preto.webp" onerror="this.onerror=null;this.src=\'' + ICV + 'moto-preto.webp\'" style="transform:rotate(' + (t.pos.kmh >= 5 ? t.pos.curso : 0) + 'deg)" alt=""></div>' });
+    if (!marcMotos[t.tecnico]) marcMotos[t.tecnico] = L.marker([t.pos.lat, t.pos.lon], { icon: ic, zIndexOffset: -1000 }).addTo(mapa).on('click', () => setTimeout(() => motoAbrir(t.tecnico), 0));
+    else { marcMotos[t.tecnico].setLatLng([t.pos.lat, t.pos.lon]); marcMotos[t.tecnico].setIcon(ic); }
+  });
+  Object.keys(marcMotos).forEach((k) => { if (!v[k]) { marcMotos[k].remove(); delete marcMotos[k]; } });
+}
+
+/* ---------- mapa ---------- */
+function gmScript(src) { return new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = ok; s.onerror = () => falha(new Error('não carregou')); document.head.appendChild(s); }); }
+function iniciarMapa() {
+  if (mapa) return;
+  mapa = L.map('mapa', { zoomControl: true }).setView([-22.78, -43.31], 11);
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+  setTimeout(() => mapa.invalidateSize(), 300);
+  try { new ResizeObserver(() => { try { mapa.invalidateSize(); } catch (e) {} }).observe($('mapa')); } catch (e) {}
+  let gLayer = null, gRecusou = false;
+  window.gm_authFailure = () => { gRecusou = true; try { if (gLayer) mapa.removeLayer(gLayer); } catch (e) {} try { if (!mapa.hasLayer(osm)) osm.addTo(mapa); } catch (e) {} };
+  new Promise((ok, falha) => { const t = setTimeout(() => falha(new Error('demorou')), 12000); window.__gmRotasPronto = () => { clearTimeout(t); ok(); };
+    gmScript('https://maps.googleapis.com/maps/api/js?key=' + GM_CHAVE + '&v=weekly&loading=async&language=pt-BR&region=BR&callback=__gmRotasPronto').catch((e) => { clearTimeout(t); falha(e); }); })
+    .then(() => gmScript('https://cdn.jsdelivr.net/npm/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js').catch(() => gmScript('https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js')))
+    .then(() => { if (gRecusou) return; gLayer = L.gridLayer.googleMutant({ type: 'roadmap', maxZoom: 20 }); gLayer.addTo(mapa); gLayer.bringToBack();
+      [200, 1000, 2500].forEach((ms) => setTimeout(() => { try { mapa.invalidateSize(); } catch (e) {} }, ms));
+      setTimeout(() => { if (!gRecusou) { try { mapa.removeLayer(osm); } catch (e) {} } }, 6000); })
+    .catch((e) => console.warn('[mapa] Google não entrou, fica o gratuito:', e && e.message));
+}
+window.addEventListener('resize', () => { if (mapa) mapa.invalidateSize(); });
+function numeros(l) { const n = {}, c = {}; l.forEach((o) => { const t = tecDe(o); c[t] = (c[t] || 0) + 1; n[o.id] = c[t]; }); return n; }
+function mapaDesenhar(l, num) {
+  if (!mapa) return; const v = {}, pts = [];
+  l.forEach((o) => {
+    const g = posDe(o); if (!g || feita(o)) return; /* v11: concluída sai do mapa (continua na lista) */
+    v[o.id] = 1; pts.push([g.lat, g.lng]);
+    const ic = L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: '<div class="pino' + (feita(o) ? ' feita' : '') + '"><div class="b" style="background:' + corTipo(o.tipo) + '">' + (feita(o) ? '✓' : num[o.id]) + '</div><i class="tipo" title="Técnico" style="background:' + corTec(o.tecnico) + '"></i>' + (g.fonte === 'veiculo' ? '<span class="vivo">📡</span>' : '') + '<div class="rot">' + (o.hora ? o.hora + ' · ' : '') + esc(primeiro(o.nome)) + (g.fonte === 'veiculo' && g.online !== undefined ? ' ' + (g.online ? (g.kmh >= 5 ? '🔵' : '🟢') : '⚫') : '') + '</div></div>' });
+    if (!marc[o.id]) { marc[o.id] = L.marker([g.lat, g.lng], { icon: ic }).addTo(mapa); marc[o.id].on('click', () => setTimeout(() => detAbrir(o.id), 0)); }
+    else { marc[o.id].setLatLng([g.lat, g.lng]); marc[o.id].setIcon(ic); }
+  });
+  Object.keys(marc).forEach((k) => { if (!v[k]) { marc[k].remove(); delete marc[k]; } });
+  raiosDesenhar(); /* v13 */
+  linhasDesenhar(l);
+  if (enquadrar && pts.length) { enquadrar = false; mapa.fitBounds(pts, { padding: [45, 45], maxZoom: 14 }); }
+}
+/* linha da rota de cada técnico, na ordem dos horários (caminho pelas ruas, serviço gratuito; se falhar, linha reta) */
+async function ruaBuscar(k, pts) {
+  if (linhaCache[k] !== undefined) return; linhaCache[k] = null;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+  try { const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + pts.map((p) => p[1] + ',' + p[0]).join(';') + '?overview=full&geometries=geojson', { signal: ctl.signal });
+    const j = await r.json(), ro = j && j.routes && j.routes[0]; if (!ro || !ro.geometry) throw new Error('sem rota');
+    linhaCache[k] = ro.geometry.coordinates.map((c) => [c[1], c[0]]); desenhar(); }
+  catch (e) { setTimeout(() => { if (linhaCache[k] === null) delete linhaCache[k]; }, 60000); }
+  finally { clearTimeout(t); }
+}
+/* ponto de saída = moto do técnico; só muda quando a moto anda mais de 300 m (evita refazer a rota a cada 10 s) */
+const ancoras = {};
+function ancoraMoto(t) {
+  if (dia !== hojeSP()) return null;
+  const mo = motos.find((m) => m.tecnico === t); if (!mo) { delete ancoras[t]; return null; }
+  const p = [mo.pos.lat, mo.pos.lon], a = ancoras[t];
+  if (!a || dist(a, p) > 0.3) ancoras[t] = p;
+  return ancoras[t];
+}
+function linhasDesenhar(l) {
+  const v = {}, grupos = {};
+  l.forEach((o) => { const g = posDe(o); if (g && o.tecnico && !feita(o)) (grupos[o.tecnico] = grupos[o.tecnico] || []).push([g.lat, g.lng]); });
+  Object.keys(grupos).forEach((t) => {
+    const pts = grupos[t].slice(), ap = ancoraMoto(t); if (ap) pts.unshift(ap); /* v11: a rota sai da moto do técnico (só hoje) */
+    if (pts.length < 2) return; v[t] = 1;
+    const k = pts.map((p) => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(';'), rua = linhaCache[k];
+    if (rua === undefined) ruaBuscar(k, pts);
+    const est = { color: corTec(t), weight: 5, opacity: .8, dashArray: rua ? null : '8 10', interactive: false };
+    if (!linhas[t]) linhas[t] = { borda: L.polyline(rua || pts, { color: '#fff', weight: 9, opacity: .8, interactive: false }).addTo(mapa), linha: L.polyline(rua || pts, est).addTo(mapa) };
+    else { linhas[t].borda.setLatLngs(rua || pts); linhas[t].linha.setLatLngs(rua || pts); linhas[t].linha.setStyle(est); }
+  });
+  Object.keys(linhas).forEach((t) => { if (!v[t]) { linhas[t].borda.remove(); linhas[t].linha.remove(); delete linhas[t]; } });
+}
+
+/* ---------- trânsito entre as OS (Google Routes pelo servidor; mesmo cálculo do ⚖️ Encaixe) ---------- */
+const transK = (a, b) => a.id + '>' + b.id + '|' + a.endereco + '|' + b.endereco + '|' + a.hora;
+async function transCalcular(tec) {
+  const l = doDia().filter((o) => tecDe(o) === tec && o.endereco && posDe(o)); if (l.length < 2 || transPedindo[tec]) return;
+  transPedindo[tec] = true; listaDesenhar();
+  try {
+    for (let i = 0; i < l.length - 1; i += 3) {
+      const ped = l.slice(i, i + 4); if (ped.length < 2) break;
+      if (ped.slice(0, -1).every((o, j) => trans[transK(o, ped[j + 1])])) continue;
+      const pts = ped.map((o) => { const g = posDe(o); return { end: o.endereco, lat: g.lat, lng: g.lng, saida: o.hora ? msDe(dia, o.hora) + durDe(o) * 60000 : 0 }; });
+      const r = await Promise.race([srv({ acao: 'encaixe', pontos: pts }), new Promise((_, rej) => setTimeout(() => rej(new Error('O Google demorou para responder.')), 40000))]);
+      ((r && r.trechos) || []).forEach((t, j) => { if (t && !t.erro && ped[j + 1]) trans[transK(ped[j], ped[j + 1])] = t; });
+    }
+  } catch (e) { toast('Trânsito: ' + e.message); }
+  finally { transPedindo[tec] = false; listaDesenhar(); }
+}
+
+/* ---------- telas ---------- */
+function desenhar() {
+  const l = doDia(), vis = visiveis(l), num = numeros(l);
+  const fe = l.filter(feita).length;
+  $('hd-sub').textContent = l.length + ' OS' + (l.length ? ' · ' + fe + ' concluída' + (fe === 1 ? '' : 's') : '') + ' · v17';
+  $('d-txt').textContent = diaTxt(dia); $('d-hoje').style.display = dia === hojeSP() ? 'none' : '';
+  const cont = {}; l.forEach((o) => { cont[tecDe(o)] = (cont[tecDe(o)] || 0) + 1; });
+  const nomes = TECNICOS.filter((t) => cont[t]).concat(Object.keys(cont).filter((t) => t !== '-' && !TECNICOS.includes(t))).concat(cont['-'] ? ['-'] : []);
+  if (!TEC && filtro !== 'todos' && !cont[filtro]) filtro = 'todos';
+  $('tecs').innerHTML = '<button class="chip' + (filtro === 'todos' ? ' on' : '') + '" data-f="todos">Todos <small>' + l.length + '</small></button>' +
+    nomes.map((t) => '<button class="chip' + (filtro === t ? ' on' : '') + '" data-f="' + esc(t) + '"><i style="background:' + corTec(t) + '"></i>' + (t === '-' ? 'Sem técnico' : esc(t)) + ' <small>' + cont[t] + '</small></button>').join('');
+  mapaDesenhar(vis, num); motosDesenhar(); listaDesenhar();
+  geoBuscar(l);
+  if (filtro !== 'todos' && filtro !== '-') transCalcular(filtro); // com um técnico escolhido, o trânsito sai sozinho
+}
+function pernaTxt(a, b, tec) {
+  const t = trans[transK(a, b)], ga = posDe(a), gb = posDe(b);
+  if (t) return '🚗 <b>' + durTxt(t.min) + '</b> · ' + String(t.km).replace('.', ',') + ' km' + (t.comTransito ? ' · com trânsito' : t.estimado ? ' · estimado (sem Google)' : '');
+  if (transPedindo[tec]) return '🚦 calculando o trânsito…';
+  if (ga && gb) return '↕ ~' + kmTxt(dist([ga.lat, ga.lng], [gb.lat, gb.lng])) + ' em linha reta';
+  return '';
+}
+function listaDesenhar() {
+  if (arrastando) return;
+  const l = doDia(), vis = visiveis(l), num = numeros(l);
+  $('pn-tit').textContent = filtro === 'todos' ? 'Ordens do dia' : (filtro === '-' ? 'Sem técnico' : TEC ? 'Minha rota' : 'Rota do ' + filtro);
+  if (!vis.length) { $('lista').innerHTML = '<div class="vazio">Nenhuma ordem de serviço ' + (dia === hojeSP() ? 'para hoje' : 'neste dia') + (filtro === 'todos' || TEC ? '' : ' com esse filtro') + '.</div>'; return; }
+  const grupos = {}; vis.forEach((o) => { (grupos[tecDe(o)] = grupos[tecDe(o)] || []).push(o); });
+  $('lista').innerHTML = Object.keys(grupos).map((t) => {
+    const g = grupos[t], pend = g.filter((o) => !feita(o)), mo = motos.find((m) => m.tecnico === t);
+    const loc = g.filter((o) => o.endereco && posDe(o)); /* trânsito só entre as OS que têm local no mapa (pula as sem endereço) */
+    let tot = 0, km = 0, completo = loc.length > 1; for (let i = 0; i < loc.length - 1; i++) { const x = trans[transK(loc[i], loc[i + 1])]; if (x) { tot += x.min; km += Number(x.km) || 0; } else completo = false; }
+    const prox = pend.find((o) => posDe(o)), pm = prox && mo ? dist([mo.pos.lat, mo.pos.lon], [posDe(prox).lat, posDe(prox).lng]) : null;
+    const comLocal = loc.length;
+    return '<div class="grp"><i style="background:' + corTec(t) + '"></i>' + (t === '-' ? 'Sem técnico' : esc(t)) + '<small>' + g.length + ' OS' + (g.length - pend.length ? ' · ' + (g.length - pend.length) + ' ✓' : '') + (completo ? ' · na rua ' + durTxt(tot) + ' · ' + kmTxt(km) : '') + '</small>' +
+      (t !== '-' && pend.filter((o) => posDe(o)).length > 2 ? '<button class="sug" data-sug="' + esc(t) + '" title="Põe as OS na ordem do caminho mais curto">✨ Rota sugerida</button>' : '') +
+      (t !== '-' && comLocal > 1 && !completo ? '<button data-trans="' + esc(t) + '"' + (transPedindo[t] ? ' disabled' : '') + '>' + (transPedindo[t] ? 'Calculando…' : '🚦 Trânsito') + '</button>' : '') + '</div>' +
+      (sim[dia + '|' + t] ? '<div class="simbar"><span>✋ Ordem mudada só aqui na tela.</span><button class="df" data-desf="' + esc(t) + '">Desfazer</button>' + (t !== '-' ? '<button class="sv" data-salvar="' + esc(t) + '">💾 Salvar esta ordem</button>' : '') + '</div>' : '') +
+      (mo ? '<div class="moto" data-moto="' + esc(t) + '" role="button" title="Ver a moto no mapa">🏍 ' + (mo.online ? (mo.pos.kmh >= 5 ? 'andando a ' + mo.pos.kmh + ' km/h' : 'parada') : 'sem conexão') + (pm != null ? ' · a ' + kmTxt(pm) + ' de ' + esc(primeiro(prox.nome)) + ' (linha reta)' : '') + ' <b>›</b></div>' : '') +
+      g.map((o, i) => {
+        const pg = posDe(o), semLocal = pg ? '' : !o.endereco ? 'sem endereço' : (geo[o.endereco] && geo[o.endereco].nada) ? 'endereço não achado' : '';
+        return '<button class="it' + (feita(o) ? ' feita' : '') + '" data-os="' + esc(o.id) + '" data-tec="' + esc(t) + '"><span class="pega" title="Arraste para mudar a ordem">⠿</span><span class="n" style="background:' + corTipo(o.tipo) + '">' + (feita(o) ? '✓' : num[o.id]) + '</span><span class="tx">' +
+          '<div class="nm">' + esc(o.nome || '(sem nome)') + '</div>' +
+          '<div>' + (o.hora ? '<span class="pill hr">⏰ ' + o.hora + '</span>' : o.periodo ? '<span class="pill hr">' + (o.periodo === 'manha' ? '🌅 manhã' : '🌇 tarde') + '</span>' : '<span class="pill hr" style="background:#f1f5f9;color:#64748b;border-color:#e2e8f0">sem hora</span>') +
+          '<span class="pill tp" style="background:' + corTipo(o.tipo) + '">' + esc(o.tipo || 'OS') + '</span>' + (semLocal ? '<span class="pill sl">📍 ' + semLocal + '</span>' : pg && pg.fonte === 'veiculo' ? '<span class="pill" style="background:#dbeafe;color:#1e40af">📡 ' + esc(pg.online === undefined ? 'ao vivo' : pg.online ? (pg.kmh >= 5 ? 'andando ' + pg.kmh + ' km/h' : 'parado') : 'sem conexão') + '</span>' : pg && pg.nivel === 'bairro' ? '<span class="pill" style="background:#ffedd5;color:#9a3412">local aproximado</span>' : '') + '</div>' +
+          '<div class="sb">' + esc(o.veiculo || '') + (o.veiculo && o.endereco && !ehVivo(o.endereco) && !soCoord(o.endereco) ? ' · ' : '') + (ehVivo(o.endereco) || soCoord(o.endereco) ? '' : esc(o.endereco)) + '</div></span></button>' +
+          (() => { const k = loc.indexOf(o), nx = k >= 0 ? loc[k + 1] : null, tx = nx ? pernaTxt(o, nx, t) : ''; return tx ? '<div class="perna">' + tx + (nx !== g[i + 1] ? ' · até ' + esc(primeiro(nx.nome)) : '') + '</div>' : ''; })();
+      }).join('');
+  }).join('');
+}
+$('tecs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-f]'); if (!b) return; filtro = b.dataset.f; enquadrar = true; desenhar(); });
+/* ---------- v5: arrastar os blocos (mouse: o bloco inteiro; dedo: pela alça ⠿) ---------- */
+let arr = null, arrClique = 0;
+$('lista').addEventListener('pointerdown', (ev) => {
+  if (TEC) return; // v17: a ordem é do administrador
+  const it = ev.target.closest('.it'); if (!it || ev.button > 0) return;
+  if (ev.pointerType !== 'mouse' && !ev.target.closest('.pega')) return;
+  arr = { it, tec: it.dataset.tec, x: ev.clientX, y: ev.clientY, on: false, id: ev.pointerId };
+});
+window.addEventListener('pointermove', (ev) => {
+  if (!arr || ev.pointerId !== arr.id) return;
+  if (!arr.on) {
+    if (Math.abs(ev.clientY - arr.y) < 6 && Math.abs(ev.clientX - arr.x) < 6) return;
+    arr.on = true; arrastando = true; try { mapa.closePopup(); } catch (e) {}
+    /* v9: o bloco acompanha o mouse/dedo (antes ele pulava de vaga em vaga e parecia travar) */
+    const antes = arr.it.getBoundingClientRect().top;
+    $('lista').classList.add('arr'); arr.it.classList.add('arr'); document.body.classList.add('arrastando');
+    $('lista').scrollTop += arr.it.getBoundingClientRect().top - antes; // as distâncias somem durante o arrasto: mantém o bloco debaixo do ponteiro
+    arr.off = ev.clientY - arr.it.getBoundingClientRect().top; arr.dy = 0;
+    arr.irm = Array.from($('lista').querySelectorAll('.it')).filter((x) => x.dataset.tec === arr.tec && x !== arr.it);
+  }
+  ev.preventDefault(); arr.py = ev.clientY;
+  if (!arr.raf) arr.raf = requestAnimationFrame(arrQuadro);
+}, { passive: false });
+function arrQuadro() {
+  if (!arr || !arr.on) return; arr.raf = 0;
+  const y = arr.py, li = $('lista'), box = li.getBoundingClientRect();
+  if (y < box.top + 36) li.scrollTop -= 10; else if (y > box.bottom - 36) li.scrollTop += 10;
+  let antes = null; for (const x of arr.irm) { const b = x.getBoundingClientRect(); if (y < b.top + b.height / 2) { antes = x; break; } }
+  if (antes) { if (arr.it.nextElementSibling !== antes) antes.parentNode.insertBefore(arr.it, antes); }
+  else if (arr.irm.length) { const ult = arr.irm[arr.irm.length - 1]; if (ult.nextElementSibling !== arr.it) ult.parentNode.insertBefore(arr.it, ult.nextElementSibling); }
+  const natural = arr.it.getBoundingClientRect().top - arr.dy; arr.dy = y - arr.off - natural;
+  arr.it.style.transform = 'translateY(' + arr.dy + 'px)';
+  if (y < box.top + 36 || y > box.bottom - 36) arr.raf = requestAnimationFrame(arrQuadro); // continua rolando com o ponteiro parado na borda
+}
+function arrFim() {
+  if (!arr) return; const a = arr;
+  if (!a.on) { arr = null; return; }
+  if (a.raf) cancelAnimationFrame(a.raf); a.raf = 0; if (a.py != null) arrQuadro(); /* soltou rápido: aplica a última posição antes de terminar */ if (arr && arr.raf) cancelAnimationFrame(arr.raf);
+  arr = null; a.it.style.transform = ''; $('lista').classList.remove('arr');
+  arrastando = false; arrClique = Date.now(); document.body.classList.remove('arrastando');
+  sim[dia + '|' + a.tec] = Array.from($('lista').querySelectorAll('.it')).filter((x) => x.dataset.tec === a.tec).map((x) => x.dataset.os);
+  desenhar();
+}
+window.addEventListener('pointerup', arrFim); window.addEventListener('pointercancel', arrFim);
+/* ---------- v6 (dono): ✨ Rota sugerida — a ordem do caminho mais curto (só simula; grava no Salvar esta ordem) ----------
+   Parte da moto do técnico (se for hoje); OS concluídas ficam na frente; OS com HORA marcada continuam na ordem dos horários;
+   OS sem ponto no mapa vão para o fim. A conta é pela distância em linha reta; o tempo real sai no 🚦 Trânsito. */
+function rotaSugerir(tec) {
+  const g = doDia().filter((o) => tecDe(o) === tec), feitas = g.filter(feita), pend = g.filter((o) => !feita(o)), loc = pend.filter((o) => posDe(o)), semP = pend.filter((o) => !posDe(o)), n = loc.length;
+  if (n < 3) { toast('Precisa de pelo menos 3 OS abertas com ponto no mapa.'); return; }
+  const P = loc.map((o) => { const p = posDe(o); return [p.lat, p.lng]; }), D = P.map((a) => P.map((b) => dist(a, b)));
+  const mo = dia === hojeSP() ? motos.find((m) => m.tecnico === tec) : null, S = P.map((p) => mo ? dist([mo.pos.lat, mo.pos.lon], p) : 0), hr = loc.map((o) => o.hora || '');
+  const custo = (sq) => sq.reduce((t, j, i) => t + (i ? D[sq[i - 1]][j] : S[j]), 0), atual = custo(loc.map((_, i) => i));
+  const usado = new Array(n).fill(false), seq = []; let melhor = Infinity, melhorSeq = null, nos = 0;
+  const pode = (j) => { if (!hr[j]) return true; for (let k = 0; k < n; k++) if (!usado[k] && k !== j && hr[k] && hr[k] < hr[j]) return false; return true; };
+  (function busca(ult, c) {
+    if (c >= melhor || nos > 300000) return; if (seq.length === n) { melhor = c; melhorSeq = seq.slice(); return; } nos++;
+    const cand = []; for (let j = 0; j < n; j++) if (!usado[j] && pode(j)) cand.push([j, ult < 0 ? S[j] : D[ult][j]]);
+    cand.sort((a, b) => a[1] - b[1]);
+    for (const x of cand) { usado[x[0]] = true; seq.push(x[0]); busca(x[0], c + x[1]); seq.pop(); usado[x[0]] = false; }
+  })(-1, 0);
+  if (!melhorSeq || melhor >= atual - 0.3) { toast('A ordem atual já é a mais curta ✅'); return; }
+  sim[dia + '|' + tec] = feitas.map((o) => o.id).concat(melhorSeq.map((j) => loc[j].id), semP.map((o) => o.id));
+  desenhar();
+  toast('Rota sugerida: de ' + kmTxt(atual) + ' para ' + kmTxt(melhor) + ' (linha reta)' + (mo ? ', saindo da moto' : '') + '. Toque em Salvar para gravar.');
+  if (filtro === 'todos') transCalcular(tec);
+}
+async function ordemSalvar(tec) {
+  if (TEC) return;
+  const g = doDia().filter((o) => tecDe(o) === tec); if (!g.length || !sim[dia + '|' + tec]) return;
+  if (!confirm('Gravar esta ordem para ' + tec + ' (' + diaTxt(dia) + ')?\nEla muda também no APP Técnico.\n\n' + g.map((o, i) => (i + 1) + 'º ' + o.nome).join('\n'))) return;
+  toast('Gravando a ordem…');
+  try {
+    const lote = db.batch(), agora = firebase.firestore.FieldValue.serverTimestamp();
+    g.forEach((o, i) => lote.set(db.collection('ordens_servico').doc(String(o.id)), { ordemDia: i + 1, atualizadoEm: agora }, { merge: true }));
+    await lote.commit();
+  } catch (e) { toast('Não consegui gravar: ' + ((e && e.message) || 'erro') + '. Nada mudou.'); return; }
+  g.forEach((o, i) => planilha({ action: 'salvarOrdemDia', id: o.id, tech: tec, ordem: i + 1 }, 1)); // a Planilha recebe a cópia por trás, igual ao APP Técnico
+  delete sim[dia + '|' + tec]; toast('Ordem do ' + tec + ' gravada ✅'); desenhar();
+}
+function planilha(payload, tent) {
+  fetch(GAS_URL + '?data=' + encodeURIComponent(JSON.stringify(payload)), { method: 'GET', redirect: 'follow' }).then((r) => r.text()).then((t) => { let j = null; try { j = JSON.parse(t); } catch (e) {} if (!j || !j.ok) throw new Error('Planilha'); })
+    .catch(() => { if (tent < 4) setTimeout(() => planilha(payload, tent + 1), 3000 * tent); else console.warn('[Planilha] ordem não sincronizou', payload.id); });
+}
+$('lista').addEventListener('click', (ev) => {
+  if (Date.now() - arrClique < 350) return; // soltou o arrasto: não abre o balão
+  const mt = ev.target.closest('[data-moto]'); if (mt) { motoAbrir(mt.dataset.moto); return; }
+  const sg = ev.target.closest('[data-sug]'); if (sg) { rotaSugerir(sg.dataset.sug); return; }
+  const sv = ev.target.closest('[data-salvar]'); if (sv) { ordemSalvar(sv.dataset.salvar); return; }
+  const df = ev.target.closest('[data-desf]'); if (df) { delete sim[dia + '|' + df.dataset.desf]; desenhar(); return; }
+  const t = ev.target.closest('[data-trans]'); if (t) { transCalcular(t.dataset.trans); return; }
+  const b = ev.target.closest('[data-os]'); if (b) { const o = todas.find((x) => x.id === b.dataset.os), g = o && posDe(o); if (g && mapa) mapa.panTo([g.lat, g.lng], { animate: false }); detAbrir(b.dataset.os); }
+});
+function mudarDia(d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; dia = d; enquadrar = true; desenhar(); }
+$('d-ant').onclick = () => mudarDia(somaDia(dia, -1));
+$('d-prox').onclick = () => mudarDia(somaDia(dia, 1));
+$('d-hoje').onclick = () => mudarDia(hojeSP());
+/* v4 (dono): calendário para trocar de mês, com a quantidade de OS de cada dia */
+let calMes = '';
+function calDesenhar() {
+  const [a, m] = calMes.split('-').map(Number), ini = new Date(Date.UTC(a, m - 1, 1, 12)), nd = new Date(Date.UTC(a, m, 0, 12)).getUTCDate(), hj = hojeSP(), cont = {};
+  todas.forEach((o) => { if (o.data && o.data.slice(0, 7) === calMes && (!o.bag || o.bag.agenda === true) && o.status !== 'cancelado') cont[o.data] = (cont[o.data] || 0) + 1; });
+  $('cal-tit').textContent = ini.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  let h = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x) => '<span>' + x + '</span>').join('') + '<span></span>'.repeat(ini.getUTCDay());
+  for (let d = 1; d <= nd; d++) { const k = calMes + '-' + p2(d); h += '<button data-d="' + k + '" class="' + (k === hj ? 'hj ' : '') + (k === dia ? 'sel' : '') + '">' + d + (cont[k] ? '<i>' + cont[k] + '</i>' : '') + '</button>'; }
+  $('cal-g').innerHTML = h;
+}
+function calMudar(n) { const [a, m] = calMes.split('-').map(Number), x = new Date(Date.UTC(a, m - 1 + n, 1, 12)); calMes = x.toISOString().slice(0, 7); calDesenhar(); }
+$('d-lab').onclick = () => { calMes = dia.slice(0, 7); calDesenhar(); $('cal').classList.add('on'); };
+$('cal-ant').onclick = () => calMudar(-1); $('cal-prox').onclick = () => calMudar(1);
+$('cal-fechar').onclick = () => $('cal').classList.remove('on');
+$('cal').addEventListener('click', (ev) => { const b = ev.target.closest('[data-d]'); if (b) { $('cal').classList.remove('on'); mudarDia(b.dataset.d); } else if (ev.target === $('cal')) $('cal').classList.remove('on'); });
+$('hd-atualizar').onclick = () => { enquadrar = true; geoBuscar(doDia(), true); motosBuscar(); desenhar(); toast('Atualizado.'); };
+function listaAbrir(ab) {
+  $('painel').classList.toggle('fechado', !ab); document.querySelector('main').classList.toggle('lista-fechada', !ab);
+  try { localStorage.setItem('rotas_lista', ab ? '1' : '0'); } catch (e) {}
+  setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 80);
+}
+function telaCheia(on) {
+  $('app').classList.toggle('cheio', on); $('bt-cheio').textContent = on ? '⤡' : '⤢';
+  $('bt-cheio').title = on ? 'Mostrar as barras e a lista' : 'Mapa em tela cheia (esconde as barras e a lista)';
+  if (on) listaAbrir(false); else listaAbrir(true); /* v12: tela cheia também recolhe a lista */
+  try { localStorage.setItem('rotas_cheio', on ? '1' : '0'); } catch (e) {}
+  setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 80);
+}
+$('pn-fechar').onclick = () => listaAbrir(false);
+$('abrir-lista').onclick = () => listaAbrir(true);
+$('bt-cheio').onclick = () => telaCheia(!$('app').classList.contains('cheio'));
+try { if (localStorage.getItem('rotas_lista') === '0') listaAbrir(false); if (localStorage.getItem('rotas_cheio') === '1') telaCheia(true); } catch (e) {}
+
+/* v10 (dono): 📍 Ponto = abre o Google Maps só com o ponto marcado (sem traçar rota); moto do técnico também tem card */
+const pontoUrl = (lat, lng) => 'https://www.google.com/maps/search/?api=1&query=' + Number(lat).toFixed(6) + ',' + Number(lng).toFixed(6);
+function motoAbrir(tec) {
+  const t = motos.find((m) => m.tecnico === tec), mk = marcMotos[tec]; if (!t || !mk || !mapa) { toast('A moto do ' + tec + ' não está no mapa agora.'); return; }
+  const est = t.online ? (t.pos.kmh >= 5 ? '🔵 andando a ' + t.pos.kmh + ' km/h' : '🟢 parada') : '⚫ sem conexão';
+  mapa.panTo([t.pos.lat, t.pos.lon], { animate: false });
+  mk.unbindPopup(); mk.bindPopup('<div class="popd"><h3>🏍 ' + esc(tec) + '</h3><div class="ln">' + esc(t.veiculo || 'Moto do técnico') + '</div><div class="ln"><b>' + est + '</b></div>' +
+    (t.pos.gpsMs ? '<div class="ln">📡 Posição das ' + esc(quandoTxt(t.pos.gpsMs)) + '</div>' : '') +
+    '<div class="acts"><a target="_blank" rel="noopener" href="' + pontoUrl(t.pos.lat, t.pos.lon) + '">📍 Ponto</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + t.pos.lat + ',' + t.pos.lon + '">🧭 Rota</a></div></div>', { maxWidth: 260, minWidth: 200, autoPanPadding: [16, 16], offset: [0, -14] }).openPopup();
+}
+/* ---------- detalhe da OS (só para ver) ---------- */
+function detAbrir(id) {
+  const o = todas.find((x) => x.id === id); if (!o) return;
+  const g = posDe(o), t = telDe(o.telefone), ln = (ic, tx, c) => tx ? '<div class="ln' + (c ? ' ' + c : '') + '">' + ic + ' ' + tx + '</div>' : '', mk = marc[id], noMapa = !!(mk && mapa);
+  const html = '<h3>' + esc(o.nome || '(sem nome)') + '</h3><div class="sub"><span class="pill tp" style="background:' + corTipo(o.tipo) + '">' + esc(o.tipo || 'OS') + '</span>' + (feita(o) ? '<span class="pill" style="background:#e2e8f0;color:#334155">✓ concluída</span>' : '') + '</div>' +
+    ln('👷', '<b style="color:' + corTec(o.tecnico) + '">' + esc(o.tecnico || 'Sem técnico') + '</b>') +
+    ln('⏰', esc(diaTxt(o.data)) + (o.hora ? ' às <b>' + o.hora + '</b>' : o.periodo ? ' · ' + (o.periodo === 'manha' ? 'manhã' : 'tarde') : ' · sem hora marcada')) +
+    ln('🚘', esc(o.veiculo)) +
+    ln('📍', ehVivo(o.endereco) ? '📡 Veículo ao vivo' + (g && vivoTxt(g) ? ' · <b>' + esc(vivoTxt(g)) + '</b>' : g ? '' : ' (sem posição agora)') : soCoord(o.endereco) ? 'Ponto marcado no mapa (' + g.lat.toFixed(5) + ', ' + g.lng.toFixed(5) + ')' : esc(o.endereco) + (g && g.nivel === 'bairro' ? ' <span class="pill" style="background:#ffedd5;color:#9a3412">aproximado</span>' : '')) +
+    ln('💵', o.valor && (!TEC || verValor) ? 'R$ ' + esc(o.valor) : '') + ln('📝', esc(o.obs), 'obs') + ln('🗒️', o.nota ? 'Nota do técnico: ' + esc(o.nota) : '') +
+    '<div class="acts">' +
+    (g ? '<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + g.lat + ',' + g.lng + '">🧭 Rota</a><a target="_blank" rel="noopener" title="Abre o Google Maps só com o ponto marcado" href="' + pontoUrl(g.lat, g.lng) + '">📍 Ponto</a>' : (o.endereco && !ehVivo(o.endereco) ? '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.endereco) + '">🧭 Ver no Maps</a>' : '')) +
+    (t.length >= 10 ? '<a class="zap" target="_blank" rel="noopener" href="https://wa.me/55' + t + '">WhatsApp</a>' : '') +
+    (o.data === dia && !TEC ? '<button class="enc" data-encx="' + esc(o.id) + '">⚖️ Encaixar</button>' : '') +
+    (DENTRO_APP ? '<a href="app_tecnico.html">📋 APP Técnico</a>' : '<a target="_blank" rel="noopener" href="' + APP_TEC + '">📋 APP Técnico</a>') + (noMapa ? '' : '<button class="x" data-fechar>Fechar</button>') + '</div>' + raioHtml(o, g); /* v13 */
+  /* v3 (dono): com ponto no mapa, abre um balão pequeno com a pontinha em cima do pino; sem ponto, a janela de antes */
+  if (noMapa) { $('det').classList.remove('on'); mk.unbindPopup(); mk.bindPopup('<div class="popd">' + html + '</div>', { maxWidth: 280, minWidth: 220, autoPanPadding: [16, 16], offset: [0, -10] }).openPopup(); return; }
+  $('det-cx').innerHTML = html; $('det').classList.add('on');
+}
+$('mapa').addEventListener('click', (ev) => { const e = ev.target.closest('[data-encx]'); if (e) { mapa.closePopup(); encAbrir(e.dataset.encx); } });
+$('det').addEventListener('click', (ev) => {
+  const e = ev.target.closest('[data-encx]'); if (e) { $('det').classList.remove('on'); encAbrir(e.dataset.encx); return; }
+  if (ev.target === $('det') || ev.target.closest('[data-fechar]')) $('det').classList.remove('on');
+});
+
+/* ---------- ⚖️ Encaixe (mesma conta do APP Técnico; não grava nada) ---------- */
+let encOS = [];
+function encAbrir(xId) {
+  encOS = doDia().filter((o) => !feita(o));
+  if (encOS.length < 2) { toast('Precisa de pelo menos 2 OS abertas neste dia.'); return; }
+  const rot = (o) => (o.hora ? o.hora + ' · ' : 'sem hora · ') + (o.nome || '') + ' · ' + (o.tipo || '') + (o.tecnico ? ' · ' + o.tecnico : '');
+  const ops = (vazio) => '<option value="">' + vazio + '</option>' + encOS.map((o) => '<option value="' + esc(o.id) + '">' + esc(rot(o)) + '</option>').join('');
+  $('enc-a').innerHTML = ops('— nenhuma (começo do dia) —'); $('enc-x').innerHTML = ops('— escolha —'); $('enc-b').innerHTML = ops('— nenhuma (fim do dia) —');
+  if (xId) $('enc-x').value = xId;
+  const dur = () => { const a = encOS.find((o) => o.id === $('enc-a').value), x = encOS.find((o) => o.id === $('enc-x').value); $('enc-da').value = a ? durDe(a) : 45; $('enc-dx').value = x ? durDe(x) : 45; };
+  $('enc-a').onchange = dur; $('enc-x').onchange = dur; dur();
+  $('enc-res').innerHTML = ''; $('enc').classList.add('on');
+}
+$('pn-enc').onclick = () => encAbrir('');
+$('enc-x-fechar').onclick = () => $('enc').classList.remove('on');
+$('enc').addEventListener('click', (ev) => { if (ev.target === $('enc')) $('enc').classList.remove('on'); });
+$('enc-ok').onclick = async () => {
+  const pega = (id) => encOS.find((o) => o.id === $(id).value) || null, A = pega('enc-a'), X = pega('enc-x'), B = pega('enc-b'), res = $('enc-res'), btn = $('enc-ok');
+  const er = (t) => { res.innerHTML = '<div class="nao">' + t + '</div>'; };
+  if (!X) return er('Escolha quem você quer encaixar.');
+  if (!A && !B) return er('Escolha pelo menos a de antes ou a de depois.');
+  if ((A && A.id === X.id) || (B && B.id === X.id) || (A && B && A.id === B.id)) return er('Escolha 3 OS diferentes.');
+  if (A && !A.hora) return er('A OS de antes está sem horário.');
+  if (B && !B.hora) return er('A OS de depois está sem horário.');
+  if ([A, X, B].some((o) => o && !o.endereco)) return er('Uma das OS está sem endereço.');
+  const dA = Math.max(5, Number($('enc-da').value) || 45), dX = Math.max(5, Number($('enc-dx').value) || 45);
+  const fimA = A ? msDe(dia, A.hora) + dA * 60000 : 0, horaB = B ? msDe(dia, B.hora) : 0, pts = [];
+  const pt = (o, saida) => { const g = posDe(o); return g ? { end: o.endereco, lat: g.lat, lng: g.lng, saida } : { end: o.endereco, saida }; };
+  if (A) pts.push(pt(A, fimA));
+  pts.push(pt(X, A ? fimA + 30 * 60000 + dX * 60000 : horaB - 90 * 60000));
+  if (B) pts.push(pt(B, 0));
+  btn.disabled = true; btn.textContent = 'Calculando com o trânsito…'; res.innerHTML = '';
+  try {
+    const r = await Promise.race([srv({ acao: 'encaixe', pontos: pts }), new Promise((_, rej) => setTimeout(() => rej(new Error('O Google demorou para responder. Tente de novo.')), 40000))]);
+    const t = (r && r.trechos) || [], erro = t.find((x) => x && x.erro); if (erro) throw new Error(erro.erro);
+    const ida = A ? t[0] : null, volta = B ? t[A ? 1 : 0] : null;
+    const r15 = (ms, cima) => { const q = 15 * 60000; return cima ? Math.ceil(ms / q) * q : Math.floor(ms / q) * q; };
+    const cedo = A ? fimA + ida.min * 60000 : null, tarde = B ? horaB - volta.min * 60000 - dX * 60000 : null;
+    const ln = (ic, tx) => '<div class="ln">' + ic + ' ' + tx + '</div>';
+    const tr = (x) => '<b>' + x.min + ' min</b> (' + String(x.km).replace('.', ',') + ' km' + (x.comTransito ? ', com trânsito' : x.estimado ? ', estimado sem Google' : '') + ')';
+    let h = '';
+    if (A) h += ln('🏁', 'Termina <b>' + esc(A.nome) + '</b> por volta de <b>' + hm(fimA) + '</b> (' + dA + ' min de serviço)') + ln('🚗', 'Até <b>' + esc(X.nome) + '</b>: ' + tr(ida)) + ln('📍', 'Chega no encaixe por volta de <b>' + hm(cedo) + '</b> · serviço de ' + dX + ' min');
+    if (B) h += ln('🚗', 'Do encaixe até <b>' + esc(B.nome) + '</b>: ' + tr(volta)) + ln('⏰', esc(B.nome) + ' está marcado às <b>' + B.hora + '</b>');
+    if (A && B) { const c = r15(cedo, true), ta = r15(tarde, false), folga = Math.round((tarde - cedo) / 60000);
+      h += folga >= 0 ? '<div class="ok">✅ Cabe. Marque o encaixe entre <b>' + hm(c) + '</b> e <b>' + hm(Math.max(c, ta)) + '</b> · folga de ' + durTxt(folga) + '.</div>' : '<div class="nao">❌ Não cabe: faltam ' + durTxt(-folga) + '. Chegaria às ' + hm(cedo) + ' e teria que sair até ' + hm(tarde + dX * 60000) + ' já com o serviço feito.</div>'; }
+    else if (A) h += '<div class="ok">✅ Dá para marcar o encaixe a partir de <b>' + hm(r15(cedo, true)) + '</b>.</div>';
+    else h += '<div class="ok">✅ Para chegar a tempo em ' + esc(B.nome) + ', marque o encaixe até <b>' + hm(r15(tarde, false)) + '</b>.</div>';
+    if (r.rota) h += '<div class="acts"><a target="_blank" rel="noopener" href="' + esc(r.rota) + '">🗺️ Ver o caminho no Google Maps</a></div>';
+    res.innerHTML = h;
+  } catch (e) { er('Não consegui calcular: ' + esc(e.message)); }
+  btn.disabled = false; btn.textContent = 'Calcular';
+};
+</script>
+</body>
+</html>
