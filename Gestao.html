@@ -670,6 +670,7 @@ body.modal-aberto{overflow:hidden}
 .imp-ap .imp-v{color:#15803D}
 .imp-ok{margin-top:14px;width:100%;border:0;border-radius:12px;padding:14px;font-size:1.05rem;font-weight:800;background:#16A34A;color:#fff;cursor:pointer}
 .imp-ok:disabled{opacity:.6}
+#imp-parte{background:#fff;color:#15803D;border:2px solid #16A34A;margin-top:8px;padding:12px}
 .imp-hist{padding:4px 6px}
 .imp-hist .imp-l{margin-bottom:6px}
 .imp-li{display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid var(--border);font-size:.95rem;color:var(--text-2)}
@@ -1078,7 +1079,9 @@ body.modal-aberto{overflow:hidden}
   <div id="aba-imposto" hidden>
     <div class="imp-box"><div class="imp-l">Entrou hoje</div><div class="imp-v" id="imp-entrou">—</div></div>
     <div class="imp-box imp-ap"><div class="imp-l">Aplicar</div><div class="imp-v" id="imp-aplicar">—</div>
-      <button type="button" class="imp-ok" id="imp-ok" hidden>✅ Já apliquei</button></div>
+      <div class="imp-l" id="imp-parcial" hidden></div>
+      <button type="button" class="imp-ok" id="imp-ok" hidden>✅ Já apliquei</button>
+      <button type="button" class="imp-ok" id="imp-parte" hidden>Apliquei uma parte</button></div>
     <div class="imp-hist" id="imp-hist"></div>
     <!-- 09/12/2026 (dono, Publicação 299): saque do cofre vira dívida comigo mesmo, com os juros do cartão do Asaas -->
     <div class="imp-box cof-box">
@@ -4168,10 +4171,12 @@ body.modal-aberto{overflow:hidden}
   async function abrirImposto() {
     var e = $('imp-entrou'), a = $('imp-aplicar'), b = $('imp-ok'), h = $('imp-hist');
     b.hidden = true; b.disabled = false; b.dataset.arm = '';
+    var pt = $('imp-parte'), pc = $('imp-parcial'); pt.hidden = true; pt.disabled = false; pc.hidden = true;
     try {
       var r = await chamar('imposto_dia');
       e.textContent = brl(r.entrou); a.textContent = brl(r.aplicar);
-      if (r.aplicar > 0) { b.hidden = false; b.textContent = '✅ Já apliquei ' + brl(r.aplicar); }
+      if (r.aplicar > 0) { b.hidden = false; b.textContent = '✅ Já apliquei ' + brl(r.aplicar); pt.hidden = false; pt.dataset.falta = r.aplicar; }
+      if (r.parcial > 0) { pc.hidden = false; pc.textContent = 'Já apliquei ' + brl(r.parcial) + ' · falta ' + brl(r.aplicar); }
       var bx = r.baixas || [];
       h.innerHTML = bx.length ? '<div class="imp-l">Baixas</div>' + bx.map(function (x) { return '<div class="imp-li"><span>' + String(x.dia || '').split('-').reverse().slice(0, 2).join('/') + '</span><b>' + brl(x.valor) + '</b></div>'; }).join('') : '';
     } catch (err) { e.textContent = '—'; a.textContent = '—'; }
@@ -4222,6 +4227,17 @@ body.modal-aberto{overflow:hidden}
     if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Toque de novo para confirmar'; setTimeout(function () { if (b.dataset.arm) { b.dataset.arm = ''; abrirImposto(); } }, 5000); return; }
     b.dataset.arm = ''; b.disabled = true; b.textContent = 'Registrando…';
     try { await chamar('imposto_baixa'); } catch (err) { alert('Não consegui registrar agora. Tente de novo.'); }
+    abrirImposto();
+  };
+  /* 29/12/2026 (dono, Publicação 392): aplicou só uma parte — desconta do que falta (dias mais antigos primeiro) */
+  $('imp-parte').onclick = async function () {
+    var b = this, falta = Number(b.dataset.falta) || 0, v = cofNum(prompt('Quanto você já aplicou? (R$)\nFalta aplicar ' + brl(falta)) || '');
+    if (!(v > 0)) return;
+    v = Math.round(v * 100) / 100;
+    if (v > falta) { alert('Esse valor é maior do que falta aplicar (' + brl(falta) + ').'); return; }
+    if (!confirm('Registrar ' + brl(v) + ' aplicado?\nVai faltar ' + brl(falta - v) + '.')) return;
+    b.disabled = true;
+    try { var r = await chamar('imposto_baixa', { valor: v }); if (r && r.ok === false) alert(r.msg || 'Não consegui registrar.'); } catch (err) { alert('Não consegui confirmar o registro. Confira a lista de baixas antes de tentar de novo.'); }
     abrirImposto();
   };
   async function abrirMetricas(forcar) {
