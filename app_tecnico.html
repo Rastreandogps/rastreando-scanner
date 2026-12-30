@@ -1782,7 +1782,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-23-v210-sem-senhas';
+const BUILD_VERSION = '2026-12-30-v211-login-firme';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -2095,12 +2095,30 @@ function trancarAdmin() {
 // O login do admin no Firebase caiu (ex.: senha trocada em outro aparelho).
 // Sem ele o tempo real não funciona e o calendário fica recarregando pela Planilha.
 let _reconexaoPedida = false;
-function _pedirReconexaoAdmin() {
+function _pedirReconexaoAdmin(motivo) {
   if (_reconexaoPedida || currentRole !== 'admin') return;
   _reconexaoPedida = true;
   abrirModalAdmin();
-  document.querySelector('#modal-admin-login .modal-sub').textContent = 'A conexão do admin expirou neste aparelho (senha trocada?). Digite a senha uma vez para reconectar.';
+  document.querySelector('#modal-admin-login .modal-sub').textContent = (motivo || 'O login do administrador saiu deste aparelho.') + ' Digite a senha uma vez para reconectar.';
 }
+
+// 30/12/2026 (v211, dono): o app pedia a senha à toa. Antes esperava 4 s pelo login; com internet lenta
+// ele ainda estava carregando e parecia "expirado". Agora espera a resposta de verdade (sem prazo) e só
+// pede a senha quando o Firebase confirma que não há login, que é outra conta ou que o login foi cancelado.
+function _loginFirebasePronto() {
+  return new Promise(function (resolve) {
+    if (auth.currentUser) return resolve(auth.currentUser);
+    let feito = false, unsub = null;
+    unsub = auth.onAuthStateChanged(function (u) {
+      if (feito) return;
+      feito = true;
+      setTimeout(function () { try { unsub(); } catch (e) {} }, 0);
+      resolve(u || null);
+    });
+  });
+}
+const LOGIN_CANCELADO = /^auth\/(user-token-expired|invalid-user-token|user-disabled|user-not-found|invalid-refresh-token)$/;
+let _religarOSAdmin = 0;
 
 // 30/11/2026 (v186): técnico com sessão salva mas SEM login no Firebase grava só na Planilha
 // (a mudança não chega no admin). Nesse caso pede para entrar de novo com a senha.
@@ -2123,7 +2141,8 @@ async function _conferirLoginFirebaseTecnico() {
   if (!auth || currentRole !== 'tech' || !currentUser) return;
   const esperado = String(TECH_EMAIL[currentUser] || '').toLowerCase();
   if (!esperado) return;
-  const u = await _esperarUsuarioFirebase(5000);
+  const u = await _loginFirebasePronto(); // v211: espera o login carregar, sem prazo
+  if (currentRole !== 'tech' || String(TECH_EMAIL[currentUser] || '').toLowerCase() !== esperado) return;
   if (u && String(u.email || '').toLowerCase() === esperado) return;
   if (!navigator.onLine) return; // sem internet: confere na próxima abertura
   const nome = currentUser;
@@ -2133,12 +2152,16 @@ async function _conferirLoginFirebaseTecnico() {
 }
 
 async function _conferirLoginFirebaseAdmin() {
-  if (!auth || currentRole !== 'admin') return;
-  const u = await _esperarUsuarioFirebase(4000);
-  if (!u || String(u.email || '').toLowerCase() !== ADMIN_EMAIL) { _pedirReconexaoAdmin(); return; }
+  if (!auth || currentRole !== 'admin') return false;
+  const u = await _loginFirebasePronto(); // v211
+  if (currentRole !== 'admin') return false;
+  if (!u) { _pedirReconexaoAdmin('O login do administrador saiu deste aparelho.'); return false; }
+  const em = String(u.email || '').toLowerCase();
+  if (em !== ADMIN_EMAIL) { _pedirReconexaoAdmin('Este aparelho está com o login de ' + em.split('@')[0] + '.'); return false; }
   try { await u.getIdToken(true); } catch (e) {
-    if (e && e.code !== 'auth/network-request-failed') _pedirReconexaoAdmin();
+    if (e && LOGIN_CANCELADO.test(String(e.code || ''))) { _pedirReconexaoAdmin('O login do administrador foi cancelado (senha trocada?).'); return false; }
   }
+  return true;
 }
 
 function _entrarAdminDesbloqueado() {
@@ -3078,7 +3101,10 @@ function iniciarListenerOSAdmin() {
     agendarAtualizacaoAdmin();
   }, function(err) {
     console.warn('[Firestore] Tempo real do admin caiu, seguindo só com a atualização a cada 30s:', err);
-    if (err && err.code === 'permission-denied') _pedirReconexaoAdmin();
+    // v211: confere o login antes de pedir a senha; se ele estiver bom, só liga o tempo real de novo (até 3 vezes)
+    if (err && err.code === 'permission-denied') _conferirLoginFirebaseAdmin().then(function (ok) {
+      if (ok && _religarOSAdmin < 3) { _religarOSAdmin++; setTimeout(function () { if (currentRole === 'admin') iniciarListenerOSAdmin(); }, 4000); }
+    });
   });
 }
 
@@ -13124,7 +13150,7 @@ setTimeout(carregarLeaflet, 5000);
         currentUser = sess.user;
         currentRole = sess.role;
         // Renovar sessão a cada abertura para nunca expirar em uso regular
-        localStorage.setItem('session', JSON.stringify({ user: sess.user, role: sess.role, ts: Date.now() }));
+        localStorage.setItem('app_tecnico_session', JSON.stringify({ user: sess.user, role: sess.role, ts: Date.now() }));
         if (sess.role === 'admin') { showAdminScreen(); setTimeout(_conferirLoginFirebaseAdmin, 1500); }
         else { showTechScreen(); setTimeout(_conferirLoginFirebaseTecnico, 2000); }
         return;
