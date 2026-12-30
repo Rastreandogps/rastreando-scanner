@@ -144,12 +144,15 @@ body.arrastando,body.arrastando *{cursor:grabbing!important}
   #painel{max-height:none;width:400px;border-top:0;border-right:1px solid #cbd5e1}
   .ovl{align-items:center}.cx{border-radius:18px}
 }
+/* v18 (30/12/2026): enquanto o login carrega mostra "Entrando…", e não o pedido de senha */
+#lg-esp{display:none;text-align:center;padding:14px 0;color:#475569;font-weight:600}#login.esp #lg-esp{display:block}#login.esp input,#login.esp button,#login.esp .erro{display:none!important}
 body.tec #tecs,body.tec .enc,body.tec .sug,body.tec .pega,body.tec #leg span:last-child,body.tec header .inst{display:none!important}
 </style>
 </head>
 <body>
-<div id="login"><div class="lbox">
+<div id="login" class="esp"><div class="lbox">
   <h1>🗺️ Rotas</h1><p>Rastreando GPS</p>
+  <div id="lg-esp">Entrando…</div>
   <input type="text" id="lg-user" placeholder="Login (seu nome ou admin)" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
   <input type="password" id="lg-senha" placeholder="Senha" autocomplete="current-password">
   <button class="bt" id="lg-entrar">Entrar</button><div class="erro" id="lg-erro"></div>
@@ -190,9 +193,10 @@ body.tec #tecs,body.tec .enc,body.tec .sug,body.tec .pega,body.tec #leg span:las
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>if (!window.firebase || !firebase.firestore || !window.L) document.getElementById('lg-esp').innerHTML = 'Sem internet.<br><a href="javascript:location.reload()">Tentar de novo</a>';</script>
 <script>
 'use strict';
-const VERSAO = '2026-12-23-v17-tecnico';
+const VERSAO = '2026-12-30-v18-login';
 const URL_SRV = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/remocoesAdmin';
 const URL_DESB = 'https://southamerica-east1-rastreando-assinaturas.cloudfunctions.net/rastreamentoDesbloqueio';
 const APP_TEC = 'https://rastreandogps.github.io/rastreando-scanner/app_tecnico.html';
@@ -272,13 +276,21 @@ $('lg-entrar').onclick = async () => {
   b.disabled = false;
 };
 $('lg-senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lg-entrar').click(); });
-$('hd-sair').onclick = () => { if (DENTRO_APP) location.href = 'app_tecnico.html'; else auth.signOut(); };
+$('hd-sair').onclick = () => { if (DENTRO_APP) location.href = 'app_tecnico.html'; else { saindo = true; auth.signOut(); } };
 if (DENTRO_APP) { $('hd-sair').textContent = '← APP Técnico'; const mf = document.querySelector('link[rel=manifest]'); if (mf) mf.remove(); }
+/* v18 (30/12/2026, dono): com internet lenta o login demora a carregar; antes a tela já pedia a senha */
+const espLento = setTimeout(() => { $('lg-esp').textContent = 'Entrando… a internet está lenta, aguarde.'; }, 8000);
+const lembra = (v) => { try { if (v === undefined) return localStorage.getItem('rg_rotas_login') || ''; if (v) localStorage.setItem('rg_rotas_login', v); else localStorage.removeItem('rg_rotas_login'); } catch (e) {} return ''; };
+let prontoLogin = false, saindo = false;
 auth.onAuthStateChanged((u) => {
+  clearTimeout(espLento); $('login').classList.remove('esp');
+  if (u) { lembra(String(u.email || '').split('@')[0]); $('lg-erro').textContent = ''; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {} }
+  else { const q = lembra(); if (q && !saindo) { $('lg-user').value = q; $('lg-erro').textContent = prontoLogin ? 'O login foi encerrado neste aparelho (por outra tela da Rastreando ou senha trocada). Entre de novo.' : 'O celular não guardou o login. Entre de novo.'; } lembra(''); saindo = false; }
+  prontoLogin = true;
   const em = String((u && u.email) || '').toLowerCase();
   TEC = u && em !== ADMIN_EMAIL ? TECNICOS.find((t) => t.toLowerCase() + '@rastreandogpsbr.com.br' === em) || '' : '';
   todas = []; motos = []; Object.keys(sim).forEach((k) => delete sim[k]);
-  if (u && em !== ADMIN_EMAIL && !TEC) { $('lg-erro').textContent = 'Este login não tem acesso às rotas.'; if (!DENTRO_APP) auth.signOut(); $('login').style.display = 'flex'; $('app').style.display = 'none'; return; }
+  if (u && em !== ADMIN_EMAIL && !TEC) { $('lg-erro').textContent = 'Este login não tem acesso às rotas.'; if (!DENTRO_APP) { saindo = true; auth.signOut(); } $('login').style.display = 'flex'; $('app').style.display = 'none'; return; }
   document.body.classList.toggle('tec', !!TEC); filtro = TEC || 'todos'; enquadrar = true;
   document.querySelector('header b').textContent = TEC ? 'Minha rota' : 'Rotas';
   $('login').style.display = u ? 'none' : 'flex'; $('app').style.display = u ? 'flex' : 'none';
@@ -523,7 +535,7 @@ async function transCalcular(tec) {
 function desenhar() {
   const l = doDia(), vis = visiveis(l), num = numeros(l);
   const fe = l.filter(feita).length;
-  $('hd-sub').textContent = l.length + ' OS' + (l.length ? ' · ' + fe + ' concluída' + (fe === 1 ? '' : 's') : '') + ' · v17';
+  $('hd-sub').textContent = l.length + ' OS' + (l.length ? ' · ' + fe + ' concluída' + (fe === 1 ? '' : 's') : '') + ' · v18';
   $('d-txt').textContent = diaTxt(dia); $('d-hoje').style.display = dia === hojeSP() ? 'none' : '';
   const cont = {}; l.forEach((o) => { cont[tecDe(o)] = (cont[tecDe(o)] || 0) + 1; });
   const nomes = TECNICOS.filter((t) => cont[t]).concat(Object.keys(cont).filter((t) => t !== '-' && !TECNICOS.includes(t))).concat(cont['-'] ? ['-'] : []);

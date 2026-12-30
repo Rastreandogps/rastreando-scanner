@@ -1782,7 +1782,7 @@
 // ════════════════════════════════
 // CONFIGURAÇÃO
 // ════════════════════════════════
-const BUILD_VERSION = '2026-12-30-v211-login-firme';
+const BUILD_VERSION = '2026-12-30-v212-login-firme';
 console.log('[APP Técnico] Build:', BUILD_VERSION);
 // Mostra a versão na tela de login (rodapé discreto) — assim dá pra
 // conferir se a última atualização já está no ar, sem precisar abrir
@@ -2336,6 +2336,7 @@ function doLogout(forcar) {
 }
 
 function salvarSessao(user, role) {
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {} // v212: pede ao celular para não apagar o login
   localStorage.setItem('app_tecnico_session', JSON.stringify({ user, role, ts: Date.now() }));
 }
 
